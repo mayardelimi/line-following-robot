@@ -8,6 +8,7 @@ import streamlit as st
 
 from robot_state import COLUMNS, HISTORY_SECONDS, image_to_rgb
 from ros_source import TOPICS, RosSource
+from track_control import TrackError, current_track, load_tracks, switch_track
 
 # categorical slots 1 and 2, stepped per theme (checked for colour-blind separation)
 PALETTE = {
@@ -230,18 +231,44 @@ def render(window_s, view, paused):
                            on_click='ignore')
 
 
+def clear_history():
+    ros_source().state.clear_history()
+    st.session_state.pop('frozen', None)
+
+
+def track_picker():
+    """Sidebar control that swaps the track in the running simulation."""
+    st.header('Track')
+    names = list(load_tracks())
+    current = current_track()
+    choice = st.selectbox('Track', names, index=names.index(current) if current else 0,
+                          label_visibility='collapsed')
+    if st.button('Apply track', type='primary', width='stretch',
+                 help='Changes the floor and moves the robot to the start. Affects the running simulation.'):
+        try:
+            with st.spinner(f'Loading {choice}...'):
+                switch_track(choice)
+        except TrackError as exc:
+            st.error(str(exc), icon=':material/error:')
+        else:
+            current = choice
+            clear_history()
+            st.success(f'Now on {choice}', icon=':material/check_circle:')
+    st.caption(f'In the simulation: **{current}**' if current else 'No running simulation found.')
+
+
 # ------------------------------------------------------------------------- page
 st.title('Line robot dashboard')
-st.caption(f'ROS_DOMAIN_ID {os.environ.get("ROS_DOMAIN_ID", "0")} · read-only, it never sends commands')
+st.caption(f'ROS_DOMAIN_ID {os.environ.get("ROS_DOMAIN_ID", "0")} · it never sends drive commands')
 
 with st.sidebar:
+    track_picker()
     st.header('View')
     window = st.segmented_control('Time window', list(WINDOWS), default='1m', required=True)
     camera_view = st.radio('Camera image', ['Controller overlay', 'Raw camera'])
     refresh = st.select_slider('Refresh every', [0.2, 0.5, 1.0, 2.0], value=0.5, format_func=lambda s: f'{s} s')
     pause = st.toggle('Pause')
     if st.button('Clear history', help='Also clears it for other open tabs'):
-        ros_source().state.clear_history()
-        st.session_state.pop('frozen', None)
+        clear_history()
 
 st.fragment(render, run_every=None if pause else refresh)(WINDOWS[window], camera_view, pause)

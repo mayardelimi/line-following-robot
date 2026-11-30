@@ -53,9 +53,15 @@ cd ~/AI/robotic/ros2_ws/src/Line_Maze_Solver
 ```
 
 It shows speed and turn rate (measured and commanded), line status, line error (PID), the camera or
-controller overlay, the odometry path, topic rates and a CSV download. It only reads topics; it never
-drives the robot. The first run creates `~/AI/robotic/ros2_ws/.venv-dashboard` and installs Streamlit.
-Use the same `ROS_DOMAIN_ID` as the simulation.
+controller overlay, the odometry path, topic rates and a CSV download. It never sends drive commands.
+
+**Changing the track:** pick one under **Track** in the sidebar and press **Apply track**. The dashboard
+pauses Gazebo, swaps the floor, moves the robot to the new start and clears the graphs. No relaunch is
+needed. The odometry position is not reset, so the path plot continues from the old coordinates.
+After adding a new track, rebuild the package and relaunch before selecting it.
+
+The first run creates `~/AI/robotic/ros2_ws/.venv-dashboard` and installs Streamlit. Use the same
+`ROS_DOMAIN_ID` as the simulation.
 
 ## Tuning (no rebuild needed)
 

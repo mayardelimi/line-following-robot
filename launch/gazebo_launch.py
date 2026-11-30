@@ -86,7 +86,7 @@ def start_world(context):
 def generate_launch_description():
     pkg_path = get_package_share_directory('line_maze_solver')
     return LaunchDescription([
-        DeclareLaunchArgument('track', default_value='default',
+        DeclareLaunchArgument('track', default_value='corners',
                               description='default | sharp | curves | hairpins | corners'),
         # lets "model://line_path_ground_plane" textures be found
         AppendEnvironmentVariable('GZ_SIM_RESOURCE_PATH', os.path.join(pkg_path, 'models')),
