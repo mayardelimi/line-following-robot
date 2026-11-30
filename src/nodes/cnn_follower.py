@@ -1,20 +1,5 @@
 #!/usr/bin/env python3
-"""CNN line follower (default controller).
-
-camera_sensor/image_raw --> pretrained CNN (ONNX) --> (v, w) --> /cmd_vel
-
-Model: JdeRobot "Follow-Line" imitation-learning network (unified master model, v1).
-  input : float32 [1, 3, 240, 640]   RGB scaled to 0-1, bottom half of a 640x480 frame
-  output: float32 [1, 2]             (v, w) in the units of the car it was trained on
-
-Only `w` (turn rate) is used: it is mapped to the robot with  w_cmd = w_scale * w + w_bias,
-and the forward speed is the fixed `cnn_speed`. The network cannot tell that the track has
-ended, so a small OpenCV check (white pixels in the strip in front of the robot) stops the
-robot when the line has been gone for `max_lost_frames` frames.
-
-Tune at runtime, e.g.:  ros2 param set /cnn_follower w_scale 0.6
-(use decimals for float parameters: 0.6, not 1)
-"""
+import json
 import os
 import time
 
@@ -26,16 +11,17 @@ from geometry_msgs.msg import Twist
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Image
+from std_msgs.msg import String
 
 try:
     from ament_index_python.packages import PackageNotFoundError, get_package_share_directory
-except ImportError:                     # pragma: no cover
+except ImportError:                    
     get_package_share_directory = None
     PackageNotFoundError = Exception
 
 try:
     import onnxruntime as ort
-except ImportError:                     # pip install --user --break-system-packages onnxruntime
+except ImportError:                   
     ort = None
 
 PACKAGE = 'line_maze_solver'
@@ -51,9 +37,11 @@ class CnnFollower(Node):
 
         for name, default in (
             ('model_path', ''),             # empty = ai_models/ inside the package
-            ('cnn_speed', 0.4),             # m/s, fixed forward speed
-            ('w_scale', 1.0),               # w_cmd = w_scale * w_model + w_bias
+            ('v_scale', 0.05),              # v_cmd = v_scale * v_model (model gives about 4 to 8)
+            ('max_linear', 0.5),            # m/s, upper limit on the forward speed
+            ('w_scale', 1.0),               # w_cmd = (w_scale * w_model + w_bias) * v_cmd / w_ref_speed
             ('w_bias', 0.0),
+            ('w_ref_speed', 0.3),           # m/s at which w_scale applies unchanged
             ('max_angular', 1.0),           # rad/s
             ('stop_when_line_lost', True),  # OpenCV safety stop (see module docstring)
             ('white_threshold', 180),
@@ -72,10 +60,10 @@ class CnnFollower(Node):
         self.create_subscription(Image, 'camera_sensor/image_raw', self.on_image, image_qos)
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 1)
         self.overlay_pub = self.create_publisher(Image, 'debug/overlay', 1)
+        self.status_pub = self.create_publisher(String, 'controller/status', 10)   # read by telemetry and dashboard
 
         self.get_logger().info('CNN follower started')
 
-    # ------------------------------------------------------------------- model
     def param(self, name):
         return self.get_parameter(name).value
 
@@ -108,7 +96,6 @@ class CnnFollower(Node):
         return session
 
     def infer(self, frame):
-        """Same preprocessing as the JdeRobot exercise. Returns (v, w) in the model's own units."""
         if (frame.shape[1], frame.shape[0]) != MODEL_SIZE:
             frame = cv2.resize(frame, MODEL_SIZE)
         rgb = frame[-MODEL_CROP_ROWS:, :, ::-1].astype(np.float32) / 255.0
@@ -116,15 +103,12 @@ class CnnFollower(Node):
         out = self.session.run(None, {self.input_name: batch})[0][0]
         return float(out[0]), float(out[1])
 
-    # ------------------------------------------------------------ safety check
     def line_visible(self, frame):
-        """True if enough bright pixels are in the strip just in front of the robot."""
         height = int(frame.shape[0] * WATCHDOG_WIDTH / frame.shape[1])
         strip = cv2.resize(frame, (WATCHDOG_WIDTH, height))[-100:]
         gray = cv2.cvtColor(strip, cv2.COLOR_BGR2GRAY)
         return np.count_nonzero(gray > self.param('white_threshold')) >= self.param('min_white_pixels')
 
-    # ---------------------------------------------------------------- callback
     def on_image(self, msg):
         try:
             frame = self.bridge.imgmsg_to_cv2(msg, 'bgr8')
@@ -135,15 +119,18 @@ class CnnFollower(Node):
 
             limit = float(self.param('max_angular'))
             cmd = Twist()
-            cmd.linear.x = float(self.param('cnn_speed'))
-            cmd.angular.z = float(np.clip(self.param('w_scale') * w_model + self.param('w_bias'), -limit, limit))
+            cmd.linear.x = float(np.clip(self.param('v_scale') * v_model, 0.0, self.param('max_linear')))
+            # turn rate follows the speed, so a curve keeps the same radius when v changes
+            turn = self.param('w_scale') * w_model + self.param('w_bias')
+            turn *= cmd.linear.x / self.param('w_ref_speed')
+            cmd.angular.z = float(np.clip(turn, -limit, limit))
 
-            if self.param('stop_when_line_lost'):
-                self.lost_frames = 0 if self.line_visible(frame) else self.lost_frames + 1
-                if self.lost_frames > self.param('max_lost_frames'):
-                    cmd = Twist()
+            self.lost_frames = 0 if self.line_visible(frame) else self.lost_frames + 1
+            if self.param('stop_when_line_lost') and self.lost_frames > self.param('max_lost_frames'):
+                cmd = Twist()
 
             self.cmd_pub.publish(cmd)
+            self.publish_status(cmd)
             self.publish_overlay(frame, v_model, w_model, cmd)
 
             self.get_logger().info(
@@ -154,6 +141,15 @@ class CnnFollower(Node):
         except Exception as exc:   # never leave the robot driving on a failure
             self.get_logger().error(f'Inference error: {exc}')
             self.cmd_pub.publish(Twist())
+
+    def publish_status(self, cmd):
+        self.status_pub.publish(String(data=json.dumps({
+            'mode': 'cnn',
+            'line_lost': self.lost_frames > 0,
+            'lost_frames': self.lost_frames,
+            'line_error': None,             # the network gives no line offset
+            'stopped': cmd.linear.x == 0.0 and cmd.angular.z == 0.0,
+        })))
 
     def publish_overlay(self, frame, v_model, w_model, cmd):
         if self.overlay_pub.get_subscription_count() == 0:

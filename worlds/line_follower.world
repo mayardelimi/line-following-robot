@@ -7,7 +7,6 @@
       <real_time_factor>1.0</real_time_factor>
     </physics>
 
-    <!-- Required gz sim systems (Classic loaded these implicitly) -->
     <plugin filename="gz-sim-physics-system" name="gz::sim::systems::Physics"/>
     <plugin filename="gz-sim-user-commands-system" name="gz::sim::systems::UserCommands"/>
     <plugin filename="gz-sim-scene-broadcaster-system" name="gz::sim::systems::SceneBroadcaster"/>

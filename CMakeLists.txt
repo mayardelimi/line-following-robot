@@ -9,7 +9,8 @@ install(DIRECTORY ai_models config launch models urdf worlds
 install(PROGRAMS
   src/nodes/cnn_follower.py
   src/nodes/pid_follower.py
-  src/nodes/frame_viewer.py
+  src/nodes/telemetry_publisher.py
+  src/nodes/telemetry_core.py
   DESTINATION lib/${PROJECT_NAME})
 
 ament_package()

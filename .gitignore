@@ -4,3 +4,5 @@ log/
 *.pyc
 __pycache__/
 .vscode/
+dataset/
+ai_models/

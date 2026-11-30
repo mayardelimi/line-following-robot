@@ -13,6 +13,9 @@
   <exec_depend>cv_bridge</exec_depend>
   <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>std_msgs</exec_depend>
+  <exec_depend>python3-paho-mqtt</exec_depend>
   <exec_depend>python3-numpy</exec_depend>
   <exec_depend>python3-opencv</exec_depend>
   <exec_depend>ros_gz_sim</exec_depend>
@@ -20,8 +23,6 @@
   <exec_depend>robot_state_publisher</exec_depend>
   <exec_depend>xacro</exec_depend>
   <exec_depend>rviz2</exec_depend>
-  <!-- not a rosdep key: pip install --user --break-system-packages onnxruntime -->
-
   <export>
     <build_type>ament_cmake</build_type>
   </export>

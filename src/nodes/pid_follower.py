@@ -13,6 +13,7 @@ Pipeline per frame:
 All values below are ROS parameters, e.g.:  ros2 param set /pid_follower kp 1.5
 (use decimals for float parameters: 1.5, not 1)
 """
+import json
 from collections import deque
 
 import cv2
@@ -23,6 +24,7 @@ from geometry_msgs.msg import Twist
 from rclpy.node import Node
 from rclpy.qos import HistoryPolicy, QoSProfile, ReliabilityPolicy
 from sensor_msgs.msg import Image
+from std_msgs.msg import String
 
 PROCESSING_WIDTH = 320
 SMOOTHING_FRAMES = 3
@@ -59,6 +61,7 @@ class PidFollower(Node):
         self.cmd_pub = self.create_publisher(Twist, '/cmd_vel', 1)
         self.overlay_pub = self.create_publisher(Image, 'debug/overlay', 1)
         self.mask_pub = self.create_publisher(Image, 'debug/binary', 1)
+        self.status_pub = self.create_publisher(String, 'controller/status', 10)   # read by telemetry_publisher
 
         self.get_logger().info('PID follower started')
 
@@ -125,6 +128,7 @@ class PidFollower(Node):
                 cmd = self.last_cmd = self.pid(error_px, width)
 
             self.cmd_pub.publish(cmd)
+            self.publish_status(cmd, error_px, width)
             self.publish_debug(frame, mask, crop_start, cx, error_px, cmd)
 
             self.get_logger().info(
@@ -134,6 +138,15 @@ class PidFollower(Node):
         except Exception as exc:   # never leave the robot driving on a failure
             self.get_logger().error(f'Image processing error: {exc}')
             self.cmd_pub.publish(Twist())
+
+    def publish_status(self, cmd, error_px, width):
+        self.status_pub.publish(String(data=json.dumps({
+            'mode': 'pid',
+            'line_lost': self.lost_frames > 0,
+            'lost_frames': self.lost_frames,
+            'line_error': None if error_px is None else round(error_px / (width / 2.0), 4),
+            'stopped': cmd.linear.x == 0.0 and cmd.angular.z == 0.0,
+        })))
 
     def publish_debug(self, frame, mask, crop_start, cx, error_px, cmd):
         if self.overlay_pub.get_subscription_count() > 0:

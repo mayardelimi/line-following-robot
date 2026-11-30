@@ -1,21 +1,46 @@
 #!/usr/bin/env python3
 """Start new Gazebo (gz sim) with the line-follower world, spawn the robot and bridge topics."""
+import json
 import os
+import re
+import tempfile
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import AppendEnvironmentVariable, IncludeLaunchDescription, TimerAction
+from launch.actions import (AppendEnvironmentVariable, DeclareLaunchArgument, IncludeLaunchDescription,
+                            OpaqueFunction, TimerAction)
 from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
 
 
-def generate_launch_description():
+def build_world(pkg_path, texture):
+    """Copy of the world file with the floor model written into it, showing `texture`."""
+    def read(*parts):
+        with open(os.path.join(pkg_path, *parts)) as source:
+            return source.read()
+
+    model = read('models', 'line_path_ground_plane', 'model.sdf')
+    model = re.search(r'<model .*</model>', model, re.S).group(0).replace('path_2_4096.png', texture)
+    world, found = re.subn(r'<include>\s*<uri>model://line_path_ground_plane</uri>\s*</include>',
+                           lambda _: model, read('worlds', 'line_follower.world'))
+    if found != 1:
+        raise RuntimeError('line_follower.world must include model://line_path_ground_plane once')
+    with tempfile.NamedTemporaryFile('w', prefix='line_follower_', suffix='.world', delete=False) as out:
+        out.write(world)
+    return out.name
+
+
+def start_world(context):
     pkg_path = get_package_share_directory('line_maze_solver')
     ros_gz_sim = get_package_share_directory('ros_gz_sim')
-    world_path = os.path.join(pkg_path, 'worlds', 'line_follower.world')
 
-    # lets "model://line_path_ground_plane" in the world file be found
-    set_resource_path = AppendEnvironmentVariable(
-        'GZ_SIM_RESOURCE_PATH', os.path.join(pkg_path, 'models'))
+    with open(os.path.join(pkg_path, 'models', 'line_path_ground_plane', 'tracks.json')) as source:
+        tracks = json.load(source)
+    name = LaunchConfiguration('track').perform(context)
+    if name not in tracks:
+        raise RuntimeError(f'Unknown track "{name}". Choose one of: {", ".join(tracks)}')
+    track = tracks[name]
+    world_path = build_world(pkg_path, track['texture'])
 
     gz_sim = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(os.path.join(ros_gz_sim, 'launch', 'gz_sim.launch.py')),
@@ -31,9 +56,10 @@ def generate_launch_description():
             arguments=[
                 '-topic', 'robot_description',
                 '-name', 'maze_bot',
-                '-x', '9.464182',
-                '-y', '13.545395',
+                '-x', str(track['x']),
+                '-y', str(track['y']),
                 '-z', '0.034947',
+                '-Y', str(track['yaw']),
             ],
             output='screen',
         )],
@@ -54,4 +80,15 @@ def generate_launch_description():
         output='screen',
     )
 
-    return LaunchDescription([set_resource_path, gz_sim, bridge, spawn])
+    return [gz_sim, bridge, spawn]
+
+
+def generate_launch_description():
+    pkg_path = get_package_share_directory('line_maze_solver')
+    return LaunchDescription([
+        DeclareLaunchArgument('track', default_value='default',
+                              description='default | sharp | curves | hairpins | corners'),
+        # lets "model://line_path_ground_plane" textures be found
+        AppendEnvironmentVariable('GZ_SIM_RESOURCE_PATH', os.path.join(pkg_path, 'models')),
+        OpaqueFunction(function=start_world),
+    ])

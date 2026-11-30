@@ -1,0 +1,32 @@
+{
+  "default": {
+    "texture": "path_2_4096.png",
+    "x": 9.464182,
+    "y": 13.545395,
+    "yaw": 0.0
+  },
+  "sharp": {
+    "texture": "path_1_4096.png",
+    "x": -2.86,
+    "y": 0.7,
+    "yaw": 0.0
+  },
+  "curves": {
+    "texture": "track_curves.png",
+    "x": -13.8,
+    "y": 0.0,
+    "yaw": 0.0
+  },
+  "hairpins": {
+    "texture": "track_hairpins.png",
+    "x": -2.8,
+    "y": -5.0,
+    "yaw": 0.0
+  },
+  "corners": {
+    "texture": "track_corners.png",
+    "x": -9.8,
+    "y": -2.0,
+    "yaw": 0.0
+  }
+}

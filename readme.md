@@ -26,10 +26,36 @@ source install/setup.bash
 ```bash
 ros2 launch line_maze_solver maze_bot_launch.py                    # CNN controller (default)
 ros2 launch line_maze_solver maze_bot_launch.py controller:=pid    # PID controller
-ros2 launch line_maze_solver maze_bot_launch.py viewer:=false use_rviz:=false
+ros2 launch line_maze_solver maze_bot_launch.py use_rviz:=false
 ```
 
-Launch arguments: `controller:=cnn|pid`, `viewer:=true|false` (camera windows), `use_rviz:=true|false`.
+Launch arguments: `controller:=cnn|pid`, `track:=<name>`, `use_rviz:=true|false`.
+
+## Tracks
+
+| `track:=` | Description |
+|---|---|
+| `default` | the original track with wide, rounded corners |
+| `sharp` | thicker line with tight corners and one long curve |
+| `curves` | S-bends that get tighter (radius 2.0 m down to 0.7 m) |
+| `hairpins` | U-turns that get tighter (radius 1.2 m down to 0.45 m) |
+| `corners` | unrounded corners from 60 to 120 degrees |
+
+To change a track or add one, edit `tools/generate_tracks.py`, run it, and rebuild the package.
+
+## Live dashboard (Streamlit)
+
+With the simulation running, in a second terminal:
+
+```bash
+cd ~/AI/robotic/ros2_ws/src/Line_Maze_Solver
+./dashboard/run.sh          # then open http://localhost:8501
+```
+
+It shows speed and turn rate (measured and commanded), line status, line error (PID), the camera or
+controller overlay, the odometry path, topic rates and a CSV download. It only reads topics; it never
+drives the robot. The first run creates `~/AI/robotic/ros2_ws/.venv-dashboard` and installs Streamlit.
+Use the same `ROS_DOMAIN_ID` as the simulation.
 
 ## Tuning (no rebuild needed)
 
@@ -37,23 +63,22 @@ Every value is a ROS parameter; change it while the robot runs (use decimals for
 
 ```bash
 ros2 param set /pid_follower kp 1.5            # also ki, kd, max_linear, max_angular, white_threshold, crop_height ...
-ros2 param set /cnn_follower w_scale 0.6       # also w_bias, cnn_speed, max_angular, stop_when_line_lost ...
+ros2 param set /cnn_follower w_scale 0.6       # also v_scale, max_linear, w_ref_speed, w_bias, max_angular, stop_when_line_lost ...
 ros2 param list /cnn_follower
 ```
 
-**CNN notes.** The network was trained on an F1 car on a different track, so its turn rate `w` is in
-other units: the robot uses `w_cmd = w_scale * w + w_bias` at a fixed `cnn_speed`. Start with the defaults
-and adjust `w_scale` (too weak: raise it; wobbling: lower it; wrong direction: the sign is negative).
+**CNN notes.** The network was trained on an F1 car on a different track, so its outputs `(v, w)` are in
+other units: the robot uses `v_cmd = v_scale * v` (limited to `0 .. max_linear`) and
+`w_cmd = (w_scale * w + w_bias) * v_cmd / w_ref_speed`, so a curve keeps the same radius when the speed
+changes. Start with the defaults. Adjust `v_scale` to drive faster or slower, and
+`w_scale` for steering (too weak: raise it; wobbling: lower it; wrong direction: the sign is negative).
 The node logs the raw model output and the command once per second. Because a CNN cannot tell that
 the track has ended, the node stops the robot when no line has been visible for 15 frames
 (`stop_when_line_lost`).
 
-## See and save frames
+## Camera images
 
-`frame_viewer.py` opens two windows (raw camera, controller overlay). Click a window and press
-**s** to save one frame or **r** to start/stop recording. Files go to `~/line_follower_frames/`.
-Without a display: `ros2 param set /frame_viewer record true`.
-The same images are on the topics `camera_sensor/image_raw`, `debug/overlay` (both controllers) and
+The images are on the topics `camera_sensor/image_raw`, `debug/overlay` (both controllers) and
 `debug/binary` (PID): `ros2 run rqt_image_view rqt_image_view`.
 
 ## Project structure
@@ -67,11 +92,11 @@ Line_Maze_Solver/
 │   ├── gazebo_launch.py              gz sim, robot spawn, ROS<->gz bridge
 │   ├── robot_state_publisher_launch.py
 │   └── rviz_launch.py
-├── models/line_path_ground_plane/    track (path_2_4096.png in use, path_1_4096.png alternative)
+├── models/line_path_ground_plane/    floor model, track images and tracks.json (start poses)
 ├── src/nodes/
 │   ├── cnn_follower.py
-│   ├── pid_follower.py
-│   └── frame_viewer.py
+│   └── pid_follower.py
+├── tools/generate_tracks.py          draws the extra tracks
 ├── urdf/                             robot.urdf.xacro, camera.xacro
 └── worlds/line_follower.world
 ```
