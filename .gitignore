@@ -5,4 +5,10 @@ log/
 __pycache__/
 .vscode/
 dataset/
-ai_models/
+.pytest_cache/
+
+# secrets: never commit .env
+.env
+.env.*
+*.pem
+*.key

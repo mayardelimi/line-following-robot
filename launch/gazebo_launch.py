@@ -1,5 +1,3 @@
-#!/usr/bin/env python3
-"""Start new Gazebo (gz sim) with the line-follower world, spawn the robot and bridge topics."""
 import json
 import os
 import re
@@ -19,12 +17,12 @@ def build_world(pkg_path, texture):
         with open(os.path.join(pkg_path, *parts)) as source:
             return source.read()
 
-    model = read('models', 'line_path_ground_plane', 'model.sdf')
-    model = re.search(r'<model .*</model>', model, re.S).group(0).replace('path_2_4096.png', texture)
-    world, found = re.subn(r'<include>\s*<uri>model://line_path_ground_plane</uri>\s*</include>',
+    model = read('ground_plane', 'model.sdf')
+    model = re.search(r'<model .*</model>', model, re.S).group(0).replace('track_long.png', texture)
+    world, found = re.subn(r'<include>\s*<uri>model://ground_plane</uri>\s*</include>',
                            lambda _: model, read('worlds', 'line_follower.world'))
     if found != 1:
-        raise RuntimeError('line_follower.world must include model://line_path_ground_plane once')
+        raise RuntimeError('line_follower.world must include model://ground_plane once')
     with tempfile.NamedTemporaryFile('w', prefix='line_follower_', suffix='.world', delete=False) as out:
         out.write(world)
     return out.name
@@ -34,7 +32,7 @@ def start_world(context):
     pkg_path = get_package_share_directory('line_maze_solver')
     ros_gz_sim = get_package_share_directory('ros_gz_sim')
 
-    with open(os.path.join(pkg_path, 'models', 'line_path_ground_plane', 'tracks.json')) as source:
+    with open(os.path.join(pkg_path, 'ground_plane', 'tracks.json')) as source:
         tracks = json.load(source)
     name = LaunchConfiguration('track').perform(context)
     if name not in tracks:
@@ -88,7 +86,6 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('track', default_value='corners',
                               description='default | sharp | curves | hairpins | corners'),
-        # lets "model://line_path_ground_plane" textures be found
-        AppendEnvironmentVariable('GZ_SIM_RESOURCE_PATH', os.path.join(pkg_path, 'models')),
+        AppendEnvironmentVariable('GZ_SIM_RESOURCE_PATH', pkg_path),
         OpaqueFunction(function=start_world),
     ])

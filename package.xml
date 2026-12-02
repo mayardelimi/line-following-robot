@@ -3,7 +3,7 @@
 <package format="3">
   <name>line_maze_solver</name>
   <version>0.1.0</version>
-  <description>Vision-based line-following robot in Gazebo (gz sim) and ROS 2, with a PID controller and a pretrained CNN controller</description>
+  <description>Vision-based line-following robot in Gazebo (gz sim) and ROS 2, with a PID controller and a CNN controller</description>
   <maintainer email="rohitjangra7370@gmail.com">Rohit_Jangra</maintainer>
   <license>Apache-2.0</license>
 

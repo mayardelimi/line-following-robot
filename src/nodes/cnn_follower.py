@@ -25,9 +25,9 @@ except ImportError:
     ort = None
 
 PACKAGE = 'line_maze_solver'
-MODEL_FILE = 'follow-line-imitation-master-model-v1.onnx'
-MODEL_SIZE = (640, 480)                 # (width, height) the network was trained on
-MODEL_CROP_ROWS = 240                   # bottom rows of that frame fed to the network
+MODEL_FILE = 'model.onnx'
+MODEL_SIZE = (640, 480)               
+MODEL_CROP_ROWS = 240                  
 WATCHDOG_WIDTH = 320
 
 
@@ -36,12 +36,12 @@ class CnnFollower(Node):
         super().__init__('cnn_follower')
 
         for name, default in (
-            ('model_path', ''),             # empty = ai_models/ inside the package
+            ('model_path', ''),             # empty = model/ inside the package
             ('v_scale', 0.05),              # v_cmd = v_scale * v_model (model gives about 4 to 8)
             ('max_linear', 0.5),            # m/s, upper limit on the forward speed
             ('w_scale', 1.0),               # w_cmd = (w_scale * w_model + w_bias) * v_cmd / w_ref_speed
             ('w_bias', 0.0),
-            ('w_ref_speed', 0.3),           # m/s at which w_scale applies unchanged
+            ('w_ref_speed', 0.6),           # m/s at which w_scale applies unchanged
             ('max_angular', 1.0),           # rad/s
             ('stop_when_line_lost', True),  # OpenCV safety stop (see module docstring)
             ('white_threshold', 180),
@@ -73,11 +73,11 @@ class CnnFollower(Node):
             candidates.append(os.path.expanduser(self.param('model_path')))
         if get_package_share_directory is not None:
             try:
-                candidates.append(os.path.join(get_package_share_directory(PACKAGE), 'ai_models', MODEL_FILE))
+                candidates.append(os.path.join(get_package_share_directory(PACKAGE), 'model', MODEL_FILE))
             except PackageNotFoundError:
                 pass
         here = os.path.dirname(os.path.realpath(__file__))          # src/nodes (symlink-install)
-        candidates.append(os.path.join(here, '..', '..', 'ai_models', MODEL_FILE))
+        candidates.append(os.path.join(here, '..', '..', 'model', MODEL_FILE))
 
         for path in candidates:
             if os.path.isfile(path):

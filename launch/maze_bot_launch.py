@@ -5,7 +5,10 @@
     ros2 launch line_maze_solver maze_bot_launch.py controller:=pid  # PID controller
     ros2 launch line_maze_solver maze_bot_launch.py use_rviz:=false
     ros2 launch line_maze_solver maze_bot_launch.py track:=hairpins
-    ros2 launch line_maze_solver maze_bot_launch.py mqtt_host:=192.168.1.10
+    ros2 launch line_maze_solver maze_bot_launch.py mqtt_host:=localhost mqtt_port:=1883 mqtt_use_tls:=false
+
+Cloud broker and ThingSpeak settings come from the .env file (see readme.md); the mqtt_* arguments
+only override it.
 """
 import os
 
@@ -34,10 +37,11 @@ def generate_launch_description():
     return LaunchDescription([
         DeclareLaunchArgument('controller', default_value='cnn', description='cnn | pid'),
         DeclareLaunchArgument('use_rviz', default_value='true', description='Start RViz2'),
-        DeclareLaunchArgument('telemetry', default_value='true', description='Publish telemetry (ROS topic and MQTT)'),
-        DeclareLaunchArgument('mqtt_host', default_value='localhost', description='MQTT broker address'),
-        DeclareLaunchArgument('mqtt_port', default_value='1883', description='MQTT broker port (8883 for TLS)'),
-        DeclareLaunchArgument('mqtt_use_tls', default_value='false', description='Encrypt the MQTT connection'),
+        DeclareLaunchArgument('telemetry', default_value='true',
+                              description='Publish telemetry (ROS topic, cloud MQTT, ThingSpeak)'),
+        DeclareLaunchArgument('mqtt_host', default_value='env', description='MQTT broker address (env = from .env)'),
+        DeclareLaunchArgument('mqtt_port', default_value='0', description='MQTT broker port (0 = from .env)'),
+        DeclareLaunchArgument('mqtt_use_tls', default_value='env', description='true | false | env'),
 
         include('robot_state_publisher_launch.py'),
         include('gazebo_launch.py'),
@@ -48,9 +52,9 @@ def generate_launch_description():
              condition=IfCondition(PythonExpression(["'", controller, "' == 'pid'"]))),
         Node(package=PACKAGE, executable='telemetry_publisher.py', name='telemetry_publisher', output='screen',
              parameters=[{
-                 'mqtt_host': LaunchConfiguration('mqtt_host'),
+                 'mqtt_host': ParameterValue(LaunchConfiguration('mqtt_host'), value_type=str),
                  'mqtt_port': ParameterValue(LaunchConfiguration('mqtt_port'), value_type=int),
-                 'mqtt_use_tls': ParameterValue(LaunchConfiguration('mqtt_use_tls'), value_type=bool),
+                 'mqtt_use_tls': ParameterValue(LaunchConfiguration('mqtt_use_tls'), value_type=str),
              }],
              condition=IfCondition(LaunchConfiguration('telemetry'))),
 

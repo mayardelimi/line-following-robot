@@ -32,7 +32,7 @@
     </light>
 
     <include>
-      <uri>model://line_path_ground_plane</uri>
+      <uri>model://ground_plane</uri>
     </include>
 
   </world>

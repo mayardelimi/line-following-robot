@@ -12,10 +12,10 @@ import subprocess
 import time
 
 WORLD = 'line_follower'
-FLOOR = 'line_path_ground_plane'
+FLOOR = 'ground_plane'
 ROBOT = 'maze_bot'
 ROBOT_Z = 0.034947
-MODEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'models', FLOOR)
+MODEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', FLOOR)
 
 
 class TrackError(RuntimeError):
@@ -68,7 +68,7 @@ def _wait_for(condition, what, timeout=5.0):
 def _floor_sdf(texture):
     with open(os.path.join(MODEL_DIR, 'model.sdf')) as source:
         sdf = re.sub(r'<!--.*?-->', '', source.read(), flags=re.S)
-    return sdf.replace('path_2_4096.png', texture)
+    return sdf.replace('track_long.png', texture)
 
 
 def switch_track(name):

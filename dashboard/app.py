@@ -1,14 +1,32 @@
-"""Live Streamlit dashboard for the line-following robot. Start it with ./run.sh"""
+"""Live Streamlit dashboard for the line-following robot. Start it with ./run.sh
+
+Three data sources, picked in the sidebar:
+  Edge (ROS 2)       the simulation's ROS topics, on the same machine
+  Cloud (MQTT/TLS)   the telemetry the robot sends to the cloud broker (robot -> MQTT/TLS -> cloud -> here)
+  Cloud (ThingSpeak) the records stored in the ThingSpeak channel
+"""
 import os
+import time
 from collections import Counter
 
 import altair as alt
 import pandas as pd
 import streamlit as st
 
+import auth
+from cloud_source import CloudSource, fetch_thingspeak, thingspeak_settings
 from robot_state import COLUMNS, HISTORY_SECONDS, image_to_rgb
-from ros_source import TOPICS, RosSource
+from telemetry_core import load_env_file, setting
 from track_control import TrackError, current_track, load_tracks, switch_track
+
+try:                                        # the cloud views work without ROS installed
+    from ros_source import TOPICS, RosSource
+    ROS_ERROR = None
+except ImportError as exc:
+    TOPICS, RosSource, ROS_ERROR = {}, None, exc
+
+load_env_file()
+SOURCES = ['Edge (ROS 2)', 'Cloud (MQTT/TLS)', 'Cloud (ThingSpeak)']
 
 # categorical slots 1 and 2, stepped per theme (checked for colour-blind separation)
 PALETTE = {
@@ -24,6 +42,16 @@ st.set_page_config(page_title='Line robot dashboard', page_icon=':material/monit
 @st.cache_resource(show_spinner='Connecting to ROS 2...')
 def ros_source():
     return RosSource()                      # one node per server, shared by every browser tab
+
+
+@st.cache_resource(show_spinner='Connecting to the cloud broker...')
+def cloud_source():
+    return CloudSource()                    # one MQTT subscription per server
+
+
+@st.cache_data(ttl=15, show_spinner=False)
+def thingspeak_rows(channel_id, read_key):
+    return fetch_thingspeak(channel_id, read_key)
 
 
 def colors():
@@ -257,18 +285,174 @@ def track_picker():
     st.caption(f'In the simulation: **{current}**' if current else 'No running simulation found.')
 
 
+# ------------------------------------------------------------------ cloud views
+def cloud_frame(history):
+    """MQTT records -> the same columns as the ROS history, t = seconds before now (arrival time)."""
+    now = time.time()
+    rows = [(arrived - now, p.get('linear_speed'), p.get('cmd_linear'), p.get('turn_rate'),
+             p.get('cmd_angular'), p.get('line_error'), p.get('x'), p.get('y')) for arrived, p in history]
+    return pd.DataFrame(rows, columns=COLUMNS).astype(float)
+
+
+def cloud_tiles(last, arrived, robots):
+    online = [name for name, state in robots.items() if state == 'online']
+    latency = arrived - last['ts']
+    line = ':material/error: Lost' if last.get('line_lost') else ':material/check_circle: OK'
+    values = (
+        ('Speed (m/s)', fmt(last.get('linear_speed')), f'commanded {fmt(last.get("cmd_linear"))}'),
+        ('Turn rate (rad/s)', fmt(last.get('turn_rate')), f'commanded {fmt(last.get("cmd_angular"))}'),
+        ('Line', line, f'{last.get("lost_frames", 0)} frames lost' if last.get('line_lost') else None),
+        ('Controller', str(last.get('mode', '—')).upper(), last.get('robot_id')),
+        ('Robot → cloud → here', f'{latency * 1000:.0f} ms',
+         f'robot {"online" if online else "offline"} · {time.time() - arrived:.0f} s since last record'),
+    )
+    for column, (label, value, note) in zip(st.columns(len(values)), values):
+        with column.container(border=True, height=150):
+            st.metric(label, value)
+            if note:
+                st.caption(note)
+
+
+def render_cloud(window_s, paused):
+    try:
+        source = cloud_source()
+    except Exception as exc:                # e.g. paho-mqtt missing, bad CA file
+        st.error(f'Cannot start the MQTT client: {exc}', icon=':material/error:')
+        return
+    settings = source.settings
+    if not paused or 'cloud_frozen' not in st.session_state:
+        st.session_state.cloud_frozen = source.snapshot()
+    snap = st.session_state.cloud_frozen
+
+    st.caption(f"Broker `{settings['host']}:{settings['port']}` · TLS {'on' if settings['use_tls'] else '**off**'}"
+               f" · topic `{source.telemetry_filter}`")
+    if snap['error']:
+        st.error(snap['error'], icon=':material/lock:')
+    elif not snap['connected']:
+        st.warning('Not connected to the broker yet. Check MQTT_HOST / MQTT_PORT in .env (see readme.md).',
+                   icon=':material/cloud_off:')
+    if not snap['history']:
+        st.info('No telemetry received from the cloud yet. Start the simulation with the same .env.',
+                icon=':material/cloud_sync:')
+        return
+
+    arrived, last = snap['history'][-1]
+    cloud_tiles(last, arrived, snap['robots'])
+    frame = cloud_frame(snap['history'])
+    shown = frame[frame['t'] >= -window_s]
+    if shown.empty:
+        st.info('No record in this time window.', icon=':material/show_chart:')
+        return
+    left, right = st.columns(2)
+    with left:
+        st.subheader('Speed')
+        st.altair_chart(time_chart(shown, [('speed', 'measured', 'measured'),
+                                           ('cmd_speed', 'commanded', 'commanded')], 'm/s', window_s),
+                        width='stretch')
+    with right:
+        st.subheader('Turn rate')
+        st.altair_chart(time_chart(shown, [('turn_rate', 'measured', 'measured'),
+                                           ('cmd_turn_rate', 'commanded', 'commanded')], 'rad/s', window_s),
+                        width='stretch')
+    if shown[['x', 'y']].dropna().shape[0]:
+        st.subheader('Path (from the cloud records)')
+        st.altair_chart(path_chart(shown), width='content')
+    with st.expander('Last record (raw JSON as received)'):
+        st.json(last)
+
+
+def render_thingspeak():
+    config = thingspeak_settings()
+    if not config['channel_id']:
+        st.info('Fill in THINGSPEAK_CHANNEL_ID (and THINGSPEAK_READ_API_KEY for a private channel) in .env, '
+                'then restart the dashboard. See readme.md.', icon=':material/key:')
+        return
+    try:
+        rows = thingspeak_rows(config['channel_id'], config['read_key'])
+    except Exception as exc:
+        st.error(f'Cannot read ThingSpeak: {exc}', icon=':material/cloud_off:')
+        return
+    st.caption(f"Channel {config['channel_id']} · HTTPS · {len(rows)} records · refreshed every 15 s "
+               '(the robot uploads at most every 15 s)')
+    if not rows:
+        st.info('The channel has no records yet.', icon=':material/cloud_sync:')
+        return
+    frame = pd.DataFrame(rows)
+    frame['created_at'] = pd.to_datetime(frame['created_at'])
+    last = rows[-1]
+    values = (('Speed (m/s)', fmt(last['linear_speed'])), ('Turn rate (rad/s)', fmt(last['turn_rate'])),
+              ('Line', 'Lost' if last['line_lost'] else 'Tracking'), ('Controller', str(last['mode']).upper()),
+              ('Last upload', str(last['created_at']).replace('T', ' ').replace('Z', ' UTC')))
+    for column, (label, value) in zip(st.columns(len(values)), values):
+        with column.container(border=True):
+            st.metric(label, value)
+    palette = colors()
+    for title, series, unit in (('Speed', [('linear_speed', 'measured', 'measured'),
+                                           ('cmd_linear', 'commanded', 'commanded')], 'm/s'),
+                                ('Turn rate', [('turn_rate', 'measured', 'measured'),
+                                               ('cmd_angular', 'commanded', 'commanded')], 'rad/s'),
+                                ('Line lost', [('line_lost', 'line lost (1 = yes)', 'measured')], '')):
+        long = frame[['created_at'] + [c for c, _, _ in series]].rename(
+            columns={c: label for c, label, _ in series}).melt('created_at', var_name='series')
+        labels = [label for _, label, _ in series]
+        st.subheader(title)
+        st.altair_chart(alt.Chart(long).mark_line(strokeWidth=2, interpolate='step-after' if not unit else 'linear')
+                        .encode(x=alt.X('created_at:T', title='time'), y=alt.Y('value:Q', title=unit or None),
+                                color=alt.Color('series:N', title=None, legend=alt.Legend(orient='top'),
+                                                scale=alt.Scale(domain=labels,
+                                                                range=[palette[k] for _, _, k in series])),
+                                tooltip=['created_at:T', 'series:N', alt.Tooltip('value:Q', format='.3f')])
+                        .properties(height=220), width='stretch')
+    with st.expander('Records'):
+        st.dataframe(frame.iloc[::-1], hide_index=True, width='stretch')
+
+
+# ------------------------------------------------------------------------ login
+def login_gate():
+    """Stops the page until the right password is entered, if a dashboard password is configured."""
+    stored, plain = setting('DASHBOARD_PASSWORD_HASH'), setting('DASHBOARD_PASSWORD')
+    if not (stored or plain) or st.session_state.get('logged_in'):
+        return
+    st.title('Line robot dashboard')
+    with st.form('login'):
+        password = st.text_input('Password', type='password')
+        if st.form_submit_button('Sign in', type='primary'):
+            if auth.check(password, stored, plain):
+                st.session_state.logged_in = True
+                st.rerun()
+            time.sleep(1.0)                 # slows down password guessing
+            st.error('Wrong password', icon=':material/lock:')
+    st.stop()
+
+
 # ------------------------------------------------------------------------- page
+login_gate()
 st.title('Line robot dashboard')
-st.caption(f'ROS_DOMAIN_ID {os.environ.get("ROS_DOMAIN_ID", "0")} · it never sends drive commands')
 
 with st.sidebar:
-    track_picker()
+    available = SOURCES if RosSource else SOURCES[1:]
+    data_source = st.radio('Data source', available,
+                           help='Edge reads ROS directly. Cloud shows what reached the cloud broker / ThingSpeak.')
+    if RosSource is None:
+        st.caption(f'Edge view off: ROS 2 not found ({ROS_ERROR}).')
+    if data_source == SOURCES[0]:
+        track_picker()
     st.header('View')
     window = st.segmented_control('Time window', list(WINDOWS), default='1m', required=True)
-    camera_view = st.radio('Camera image', ['Controller overlay', 'Raw camera'])
+    if data_source == SOURCES[0]:
+        camera_view = st.radio('Camera image', ['Controller overlay', 'Raw camera'])
     refresh = st.select_slider('Refresh every', [0.2, 0.5, 1.0, 2.0], value=0.5, format_func=lambda s: f'{s} s')
     pause = st.toggle('Pause')
-    if st.button('Clear history', help='Also clears it for other open tabs'):
+    if data_source == SOURCES[0] and st.button('Clear history', help='Also clears it for other open tabs'):
         clear_history()
+    if st.session_state.get('logged_in') and st.button('Sign out'):
+        st.session_state.clear()
+        st.rerun()
 
-st.fragment(render, run_every=None if pause else refresh)(WINDOWS[window], camera_view, pause)
+if data_source == SOURCES[0]:
+    st.caption(f'Edge · ROS_DOMAIN_ID {os.environ.get("ROS_DOMAIN_ID", "0")} · it never sends drive commands')
+    st.fragment(render, run_every=None if pause else refresh)(WINDOWS[window], camera_view, pause)
+elif data_source == SOURCES[1]:
+    st.fragment(render_cloud, run_every=None if pause else refresh)(WINDOWS[window], pause)
+else:
+    st.fragment(render_thingspeak, run_every=None if pause else 15)()
