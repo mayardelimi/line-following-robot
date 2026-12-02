@@ -191,11 +191,3 @@ Line_Maze_Solver/
 
 Robot: differential drive, 0.15 x 0.15 x 0.05 m, camera 800x600 at 30 Hz.
 Data flow: `Gazebo camera -> ros_gz_bridge -> controller -> /cmd_vel -> ros_gz_bridge -> DiffDrive plugin -> wheels`.
-
-## Credits and licenses
-
-* Simulation package based on [Line_Maze_Solver](https://github.com/rohitjangra7370/Line_Maze_Solver)
-  by Rohit Jangra (Apache License 2.0).
-* Training data: JdeRobot Follow-Line imitation-learning project (Google Summer of Code 2025,
-  Md. Shariar Kabir, `JdeRobot/Follow-Line-Imitation-DL-Models-V1`). Check the data's license before
-  redistributing it or a model trained on it.
