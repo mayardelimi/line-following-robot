@@ -176,8 +176,6 @@ has been visible for 15 frames (`stop_when_line_lost`).
 
 ## Data card
 
-![A training frame: a red line on a dark road between two walls](assets/dataset_sample.png)
-
 | Item | Description |
 |---|---|
 | Content | front-camera frames of a simulated robot on a red line, each labelled with `v` and `w` |
@@ -188,135 +186,10 @@ has been visible for 15 frames (`stop_when_line_lost`).
 | Size on disk | about 8.7 GB; not stored in git |
 | Source and license | not recorded in this project; add them before sharing the data or the model |
 
-### Tracks
-
-| Circuit | Frames | Used for |
-|---|---|---|
-| `montreal_circuit` | 20,705 | training and validation |
-| `montmelo_circuit` | 13,356 | training and validation |
-| `nurburgring_circuit` | 10,939 | training and validation |
-| `simple_circuit` | 9,755 | test only |
-
-Each circuit covers roughly 30 minutes, going by the timestamps in the file names.
-
-### Labels
-
-| | `v` train | `v` test | `w` train | `w` test |
-|---|---|---|---|---|
-| Mean | 5.23 | 4.89 | -0.005 | -0.002 |
-| Standard deviation | 1.18 | 1.08 | 0.39 | 0.46 |
-| Minimum / maximum | 4.0 / 7.0 | 4.0 / 7.0 | -2.50 / 2.50 | -1.62 / 1.81 |
-
-| Driving situation | Training frames | Test frames |
-|---|---|---|
-| Straight, `abs(w) <= 0.1` | 60.8 % | 31.0 % |
-| Turn, `0.1 < abs(w) <= 0.5` | 26.6 % | 45.4 % |
-| Sharp, `abs(w) > 0.5` | 12.7 % | 23.6 % |
-
-Left and right turns are balanced (18.8 % and 20.4 % of training frames have `w` above 0.1 or below -0.1).
-
-### Known limits of the data
-
-* Most training frames are straight driving, while the test track has far more turning.
-* The line is **red**, but the line in this project's Gazebo world is **white**.
-* The scenery (plain walls and sky) differs from the city world.
-* Neighbouring frames are almost identical, about 0.02 s apart, so a random frame split would leak data.
-
-## Training
-
-`notebooks/train.ipynb` trains the network. Put the dataset in `dataset/`, then run the cells in order. It
-needs `torch`, `numpy`, `pandas`, `matplotlib` and `pillow`; a GPU is used if available.
-
-### Preprocessing
-
-1. Resize the frame to 640x480 and keep the bottom 240 rows.
-2. Downscale to 160x60.
-3. Make a binary mask: a pixel is line if red exceeds both green and blue by more than 40.
-4. Standardise `v` and `w` with the training mean and standard deviation, so both weigh the same.
-
-The processed images are cached, so only the first run is slow.
-
-### Split
-
 Whole 10-second blocks go to either side, with about 15 % of the blocks of each circuit used for
 validation: **38,146 training** and **6,854 validation** frames. `simple_circuit` is kept for testing.
 
-### Network
-
-| Layer | Details |
-|---|---|
-| Input | 1 x 60 x 160 mask |
-| Convolution 1 | 24 filters, 5x5, stride 2, batch norm, ReLU |
-| Convolution 2 | 36 filters, 5x5, stride 2, batch norm, ReLU |
-| Convolution 3 | 48 filters, 3x3, stride 2, batch norm, ReLU |
-| Convolution 4 | 64 filters, 3x3, stride 2, batch norm, ReLU |
-| Dense | 1024 to 100, ReLU, dropout 0.2 |
-| Output | 100 to 2 (`v`, `w`) |
-
-168,618 parameters.
-
-### Settings
-
-| Setting | Value |
-|---|---|
-| Loss | mean squared error on standardised targets |
-| Optimiser | Adam, learning rate 0.001 |
-| Scheduler | halve the learning rate when validation loss stalls (patience 3) |
-| Batch size | 128 |
-| Epochs | up to 40, early stopping after 8 without improvement |
-| Seed | 42 |
-
-### Learning curve
-
-![Training and validation loss over 10 epochs](assets/training_loss.png)
-
-The best checkpoint is from **epoch 2**; training stopped at epoch 10. After epoch 2 the training loss keeps
-falling while the validation loss does not, so the network starts to overfit very early.
-
-The notebook saves the best checkpoint, metrics and plots to `notebooks/runs/baseline_bw/`. It does not
-export ONNX, and the export script is not part of this project.
-
-## Model card
-
-### Results
-
-| Set | Frames | `v` MAE | `v` R² | `w` MAE | `w` R² |
-|---|---|---|---|---|---|
-| Validation (training circuits) | 6,854 | 0.26 | 0.88 | 0.07 | 0.85 |
-| Test (`simple_circuit`) | 9,755 | 0.28 | 0.84 | 0.11 | 0.89 |
-| Baseline on test: always predict the training mean | 9,755 | 1.05 | -0.09 | 0.32 | 0.00 |
-
-Share of frames predicted correctly:
-
-| Measure | Validation | Test |
-|---|---|---|
-| `v` within 0.25 | 71.9 % | 64.4 % |
-| `w` within 0.10 | 78.1 % | 57.9 % |
-| Left / straight / right | 86.5 % | 79.7 % |
-
-By driving situation on the test set:
-
-| Situation | `v` MAE | `w` MAE | `w` within 0.10 | Left / straight / right |
-|---|---|---|---|---|
-| Straight | 0.18 | 0.06 | 78.4 % | 85.9 % |
-| Turn | 0.39 | 0.11 | 55.5 % | 64.9 % |
-| Sharp | 0.21 | 0.17 | 35.9 % | 99.8 % |
-
 ![True and predicted v and w on the test set](assets/test_predictions.png)
-
-### Use and limits
-
-* **Intended use:** line following in this Gazebo simulation, for study and demonstration.
-* **Not intended for:** real vehicles or any safety-critical use.
-* **Domain gap:** the scores come from red-line images, measured with a red-mask export of the checkpoint.
-  `model.onnx` masks white instead. The scores do not show how well the robot drives in Gazebo.
-* **Weak spots:** in sharp turns the direction is almost always right, but the amount of turning is less precise.
-
-### Second model
-
-`model/model2.onnx` (about 43 MB, 5 convolution and 4 linear layers) has the same input and output shapes.
-Its training data, training code and scores are not part of this project, so the cards above do not cover
-it. Try it with the `model_path` parameter as shown under [Run](#run).
 
 ## Live dashboard (Streamlit)
 
