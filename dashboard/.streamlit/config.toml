@@ -1,0 +1,29 @@
+# Dashboard look: the same palette and fonts as the defense presentation
+# (cream and lime cards, near-black ink, Montserrat light headings, Inter body text).
+# Streamlit reads this file because run.sh starts the app from this folder.
+# The fonts come from Google Fonts; without internet the browser falls back to its sans-serif font.
+
+[theme]
+base = "light"
+primaryColor = "#2B2724"              # ink: sliders, toggles, focus rings (primary buttons are lime, see theme.py)
+backgroundColor = "#FBFAF6"           # paper
+secondaryBackgroundColor = "#F3EFE6"  # cream
+textColor = "#2B2724"                 # ink
+borderColor = "#E3D9C6"               # sand
+linkColor = "#2B2724"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap, sans-serif"
+headingFont = "Montserrat:https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600&display=swap, sans-serif"
+codeFont = "JetBrains Mono:https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap, monospace"
+headingFontWeights = [300, 400, 500, 600, 600, 600]
+baseRadius = "1rem"
+buttonRadius = "full"
+showWidgetBorder = true
+codeTextColor = "#2B2724"              # inline code in ink, not the default green
+
+[theme.sidebar]
+backgroundColor = "#2B2724"           # ink panel, like the dark slides
+secondaryBackgroundColor = "#3A3531"
+textColor = "#EDE8DF"
+primaryColor = "#D3F29B"              # lime
+borderColor = "#4A443F"
+linkColor = "#D3F29B"
