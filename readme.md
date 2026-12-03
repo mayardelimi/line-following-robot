@@ -16,7 +16,7 @@ Both read `camera_sensor/image_raw` and publish `/cmd_vel`.
 cd ~/AI/robotic/ros2_ws/src            # your workspace
 # put this folder (Line_Maze_Solver) here, then:
 pip install --user --break-system-packages onnxruntime     # CNN controller
-pip install --user --break-system-packages paho-mqtt       # cloud telemetry over MQTT
+pip install --user --break-system-packages paho-mqtt       # telemetry over MQTT
 cd ~/AI/robotic/ros2_ws
 colcon build --packages-select line_maze_solver --symlink-install
 source install/setup.bash
@@ -40,7 +40,6 @@ ros2 launch line_maze_solver maze_bot_launch.py use_rviz:=false telemetry:=false
 | `track` | see [Tracks](#tracks) | `corners` |
 | `use_rviz` | `true`, `false` | `true` |
 | `telemetry` | `true`, `false` | `true` |
-| `mqtt_host`, `mqtt_port`, `mqtt_use_tls` | override `.env` | from `.env` |
 
 To drive with another ONNX file, start a launch with a `controller` value that matches neither node, then
 run the follower yourself:
@@ -122,28 +121,87 @@ The first run creates `~/AI/robotic/ros2_ws/.venv-dashboard` and installs Stream
 
 ## Cloud link and security (AIoT)
 
-The node `telemetry_publisher.py` (started by the launch file) sends one JSON record per second to an
-MQTT broker (for example HiveMQ Cloud, **TLS on port 8883, username/password**) and every 15 s to a
-**ThingSpeak** channel over HTTPS (write API key). The dashboard's sidebar has a **Data source**
-switch: *Edge (ROS 2)*, *Cloud (MQTT/TLS)* or *Cloud (ThingSpeak)*, and an optional password login.
+The node `telemetry_publisher.py` (started by the launch file) publishes one JSON record per second to a
+**Mosquitto MQTT broker over TLS (port 8883) with a username and password**:
 
-Settings go in a `.env` file in the package root. Git ignores it; never commit it.
+* `aiot/line_robot/<robot_id>/telemetry`: the record (speed, turn rate, position, commands, line status, mode)
+* `aiot/line_robot/<robot_id>/status`: retained `online` / `offline` (MQTT last will, so a crash shows up)
 
-| Key | Meaning |
+The dashboard subscribes with its own read-only login. Its sidebar has a **Data source** switch:
+*Edge (ROS 2)* reads ROS directly, *Broker (MQTT/TLS)* shows what came through the broker, with the
+robot → broker → dashboard delay. The dashboard asks for a password before it shows anything.
+
+Security: TLS 1.2+ with the server certificate checked against the project's own CA (an unknown
+certificate is refused); no anonymous access and no plain port 1883; per-user rights in `broker/acl` (the
+robot may only publish, the dashboard may only read); secrets in the git-ignored `.env`; dashboard password
+stored as a salted PBKDF2 hash.
+
+### Broker setup on Linux (Ubuntu)
+
+Run everything from the package folder (`cd ~/AI/robotic/ros2_ws/src/Line_Maze_Solver`).
+
+```bash
+sudo apt install mosquitto mosquitto-clients openssl
+./broker/make_certs.sh                                  # add your IP if other computers connect: ./broker/make_certs.sh 192.168.1.20
+mosquitto_passwd -c broker/passwd robot                 # choose the robot's password
+mosquitto_passwd broker/passwd dashboard                # choose the dashboard's password
+chmod 600 broker/passwd
+nano .env                                               # fill it in (below)
+mosquitto -c broker/mosquitto.conf -v                   # keep this terminal open
+```
+
+The apt package also starts a system Mosquitto on port 1883 (localhost only); it does not interfere.
+Stop it with `sudo systemctl disable --now mosquitto` if you prefer.
+
+### Broker setup on Windows
+
+1. Install Mosquitto from <https://mosquitto.org/download/> (64-bit installer). Install
+   [Git for Windows](https://git-scm.com/download/win) for Git Bash, which includes `openssl`.
+2. In **Git Bash**, in the package folder: `./broker/make_certs.sh <the Windows PC's IP address>`.
+3. In **Command Prompt**, in the package folder:
+   ```bat
+   "C:\Program Files\mosquitto\mosquitto_passwd.exe" -c broker\passwd robot
+   "C:\Program Files\mosquitto\mosquitto_passwd.exe" broker\passwd dashboard
+   "C:\Program Files\mosquitto\mosquitto.exe" -c broker\mosquitto.conf -v
+   ```
+4. For the robot (in Linux/WSL or a VM) to reach it: in `broker/mosquitto.conf` change
+   `listener 8883 127.0.0.1` to `listener 8883`, and allow TCP port 8883 in Windows Defender Firewall.
+   On the robot side use `MQTT_HOST=<the Windows PC's IP>` and a copy of `broker/certs/ca.crt`.
+
+### `.env`
+
+Create `.env` in the package folder with these keys. Git ignores it; never commit it.
+
+| Key | Value |
 |---|---|
-| `MQTT_HOST` | broker address (default `localhost`) |
-| `MQTT_PORT` | broker port (default 8883 with TLS, 1883 without) |
-| `MQTT_USE_TLS` | `true` (default) or `false` |
-| `MQTT_USERNAME`, `MQTT_PASSWORD` | the robot's broker login |
-| `MQTT_CA_FILE` | optional CA certificate |
-| `MQTT_BASE_TOPIC` | default `aiot/line_robot` |
-| `DASHBOARD_MQTT_USERNAME`, `DASHBOARD_MQTT_PASSWORD` | optional separate (subscribe-only) login for the dashboard |
-| `THINGSPEAK_CHANNEL_ID` | channel to read in the dashboard |
-| `THINGSPEAK_WRITE_API_KEY` | used by the robot to send |
-| `THINGSPEAK_READ_API_KEY` | used by the dashboard for a private channel |
-| `DASHBOARD_PASSWORD_HASH` | optional dashboard login |
+| `MQTT_HOST` | `localhost`, or the broker computer's IP address |
+| `MQTT_PORT` | `8883` |
+| `MQTT_CA_FILE` | full path to `broker/certs/ca.crt` (printed by `make_certs.sh`) |
+| `MQTT_USERNAME`, `MQTT_PASSWORD` | `robot` and the password you chose |
+| `DASHBOARD_MQTT_USERNAME`, `DASHBOARD_MQTT_PASSWORD` | `dashboard` and the password you chose |
+| `DASHBOARD_PASSWORD_HASH` | the dashboard's web login, see below (required) |
 
-To make the password hash:
+```bash
+MQTT_HOST=localhost
+MQTT_PORT=8883
+MQTT_CA_FILE=/home/<you>/AI/robotic/ros2_ws/src/Line_Maze_Solver/broker/certs/ca.crt
+MQTT_USERNAME=robot
+MQTT_PASSWORD=<robot password>
+DASHBOARD_MQTT_USERNAME=dashboard
+DASHBOARD_MQTT_PASSWORD=<dashboard password>
+DASHBOARD_PASSWORD_HASH='pbkdf2_sha256$310000$...'
+```
+
+Check the link while the simulation runs (password = the dashboard's):
+
+```bash
+mosquitto_sub -h localhost -p 8883 --cafile broker/certs/ca.crt -u dashboard -P '<password>' -t 'aiot/line_robot/#' -v
+```
+
+On start the telemetry node logs `MQTT broker localhost:8883 (TLS on, user robot)` and then
+`MQTT connected, publishing on aiot/line_robot/maze_bot_01/telemetry`.
+
+To make the dashboard password hash (paste the printed value after `DASHBOARD_PASSWORD_HASH=`):
 
 ```bash
 cd dashboard && python3 -c 'import auth, getpass; print(auth.hash_password(getpass.getpass()))'
@@ -168,6 +226,7 @@ The images are on the topics `camera_sensor/image_raw`, `debug/overlay` (both co
 
 ```
 Line_Maze_Solver/
+├── broker/                           Mosquitto config, access rules (acl), make_certs.sh
 ├── config/default.rviz
 ├── dashboard/                        Streamlit app (run.sh, app.py, login in auth.py)
 ├── ground_plane/                     floor model, track textures and tracks.json (start poses)
@@ -181,8 +240,8 @@ Line_Maze_Solver/
 ├── src/nodes/
 │   ├── cnn_follower.py
 │   ├── pid_follower.py
-│   ├── telemetry_publisher.py        ROS -> cloud MQTT (TLS) + ThingSpeak (HTTPS)
-│   └── telemetry_core.py             ROS-free: .env loading, payload, MQTT and ThingSpeak senders
+│   ├── telemetry_publisher.py        ROS -> Mosquitto over MQTT/TLS
+│   └── telemetry_core.py             ROS-free: .env loading, payload, MQTT sender
 ├── urdf/                             robot.urdf.xacro, camera.xacro
 ├── worlds/line_follower.world
 ├── CMakeLists.txt

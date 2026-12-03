@@ -1,4 +1,4 @@
-"""Optional dashboard login. Off unless DASHBOARD_PASSWORD_HASH (or DASHBOARD_PASSWORD) is set.
+"""Dashboard login. The page stays locked until DASHBOARD_PASSWORD_HASH is set in .env.
 
 The password is stored as a salted PBKDF2-SHA256 hash, never in clear:
     cd dashboard && python3 -c 'import auth, getpass; print(auth.hash_password(getpass.getpass()))'
@@ -33,11 +33,3 @@ def verify_password(password, stored):
         return False
     return hmac.compare_digest(actual, expected)
 
-
-def check(password, stored_hash='', plain=''):
-    """Login check: prefer the hash; a plain DASHBOARD_PASSWORD is accepted for quick tests."""
-    if stored_hash:
-        return verify_password(password, stored_hash)
-    if plain:
-        return hmac.compare_digest(password.encode(), plain.encode())
-    return True

@@ -1,7 +1,7 @@
-"""Cloud side of the dashboard: the robot's telemetry as it arrives from the cloud, not from ROS.
+"""Broker side of the dashboard: the robot's telemetry as it arrives over MQTT, not from ROS.
 
-  CloudSource      subscribes to the cloud MQTT broker (TLS + login) and keeps the latest records
-  fetch_thingspeak reads the last records stored in the ThingSpeak channel (HTTPS + read API key)
+  CloudSource      subscribes to the Mosquitto broker (TLS + login) and keeps the latest records
+  fetch_thingspeak optional: reads the last records stored in a ThingSpeak channel (HTTPS + read API key)
 
 Neither needs ROS, so this view also works on a laptop that is not running the simulation.
 Settings come from the same .env file as the robot (see readme.md).
@@ -25,8 +25,8 @@ MODE_NAMES = {code: name for name, code in MODE_CODES.items()}
 
 
 def dashboard_mqtt_settings():
-    """Same broker as the robot. DASHBOARD_MQTT_USERNAME / _PASSWORD can give the dashboard its own
-    (subscribe-only) login; otherwise the robot's login is used."""
+    """Same broker as the robot. DASHBOARD_MQTT_USERNAME / _PASSWORD give the dashboard its own
+    read-only login (see broker/acl); otherwise the robot's login is used."""
     settings = mqtt_settings()
     user = setting('DASHBOARD_MQTT_USERNAME')
     if user:

@@ -1,25 +1,19 @@
-"""ROS-free part of the telemetry publisher: settings, payload format and the cloud sinks.
+"""ROS-free part of the telemetry publisher: settings, payload format and the MQTT sink.
 
 Kept separate from the ROS node so it can be tested and reused without ROS
 (the dashboard imports it too, to read the same .env file).
 
-MqttSink      sends JSON to any MQTT broker (HiveMQ Cloud, local Mosquitto, ...), over TLS with a login.
-ThingSpeakSink sends 8 numeric fields to a ThingSpeak channel over HTTPS with the channel's write API key.
-Both work in the background: a network failure is logged and the robot keeps driving.
+MqttSink sends JSON to the project's Mosquitto broker (see broker/) over TLS with a login.
+It works in the background: a network failure is logged and the robot keeps driving.
 
 Secrets never live in code or launch files. They come from environment variables, which can be put
-in a git-ignored `.env` file at the package root (the keys are listed in readme.md).
+in a git-ignored `.env` file at the package root (copy `.env.example`, see readme.md).
 """
 import json
 import logging
 import os
-import queue
 import ssl
-import threading
 import time
-import urllib.error
-import urllib.parse
-import urllib.request
 
 try:
     import paho.mqtt.client as mqtt
@@ -78,22 +72,27 @@ def setting(name, default='', environ=None):
     return default if not value or value.startswith(PLACEHOLDER_PREFIX) else value
 
 
-def as_bool(value):
-    return str(value).strip().lower() in ('1', 'true', 'yes', 'on')
+BASE_TOPIC = 'aiot/line_robot'          # must match broker/acl
 
 
-def mqtt_settings(environ=None):
-    """Broker settings from the environment. TLS is on unless MQTT_USE_TLS=false."""
-    use_tls = as_bool(setting('MQTT_USE_TLS', 'true', environ))
+def mqtt_settings(environ=None, prefix='MQTT'):
+    """Broker address and a login from the environment.
+
+    prefix='MQTT' is the robot's login, prefix='DASHBOARD_MQTT' the dashboard's (read-only) login.
+    """
     return {
         'host': setting('MQTT_HOST', 'localhost', environ),
-        'port': int(setting('MQTT_PORT', '8883' if use_tls else '1883', environ)),
-        'username': setting('MQTT_USERNAME', '', environ),
-        'password': setting('MQTT_PASSWORD', '', environ),
-        'use_tls': use_tls,
+        'port': int(setting('MQTT_PORT', '8883', environ)),
         'ca_file': setting('MQTT_CA_FILE', '', environ),
-        'base_topic': setting('MQTT_BASE_TOPIC', 'aiot/line_robot', environ),
+        'username': setting(f'{prefix}_USERNAME', '', environ),
+        'password': setting(f'{prefix}_PASSWORD', '', environ),
     }
+
+
+def missing_settings(settings, prefix='MQTT'):
+    """Names of the .env keys that still need a value."""
+    names = {'ca_file': 'MQTT_CA_FILE', 'username': f'{prefix}_USERNAME', 'password': f'{prefix}_PASSWORD'}
+    return [name for key, name in names.items() if not settings[key]]
 
 
 def build_payload(robot_id, odom, cmd, status, now=None):
@@ -130,39 +129,34 @@ def _round(value, digits=4):
 
 
 # --------------------------------------------------------------------------- MQTT
-def make_client(client_id, username='', password='', use_tls=True, ca_file=''):
-    """A paho client with login and TLS (server certificate checked, TLS 1.2 minimum)."""
+def make_client(client_id, username, password, ca_file):
+    """A paho client with login and TLS (certificate checked against the project CA, TLS 1.2 minimum)."""
     if mqtt is None:
         raise RuntimeError('paho-mqtt is not installed: pip install --user --break-system-packages paho-mqtt')
     try:                                                # paho-mqtt >= 2.0
         client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id=client_id)
     except AttributeError:                              # paho-mqtt 1.x
         client = mqtt.Client(client_id=client_id)
-    if username:
-        client.username_pw_set(username, password or None)
-    if use_tls:
-        context = ssl.create_default_context(cafile=ca_file or None)    # verifies certificate and host name
-        context.minimum_version = ssl.TLSVersion.TLSv1_2
-        client.tls_set_context(context)
+    client.username_pw_set(username, password)
+    context = ssl.create_default_context(cafile=ca_file)     # verifies certificate and host name
+    context.minimum_version = ssl.TLSVersion.TLSv1_2
+    client.tls_set_context(context)
     return client
 
 
 class MqttSink:
-    """Publishes each payload as JSON on `<base_topic>/<robot_id>/telemetry`.
+    """Publishes each payload as JSON on `aiot/line_robot/<robot_id>/telemetry`.
 
     Also sets a retained `.../status` message: "online" on connect, "offline" as the
     MQTT last will, so a dashboard can tell when the robot disappears.
     """
 
-    def __init__(self, robot_id, host='localhost', port=8883, base_topic='aiot/line_robot',
-                 username='', password='', use_tls=True, ca_file='', qos=0, keepalive=30):
-        self.topic = f'{base_topic}/{robot_id}/telemetry'
-        self.status_topic = f'{base_topic}/{robot_id}/status'
+    def __init__(self, robot_id, host, port, username, password, ca_file, qos=1, keepalive=30):
+        self.topic = f'{BASE_TOPIC}/{robot_id}/telemetry'
+        self.status_topic = f'{BASE_TOPIC}/{robot_id}/status'
         self.qos = qos
         self.connected = False
-        self.client = make_client(f'{robot_id}-telemetry', username, password, use_tls, ca_file)
-        if not use_tls and host not in ('localhost', '127.0.0.1'):
-            log.warning('MQTT to %s WITHOUT TLS: login and data travel in clear text', host)
+        self.client = make_client(f'{robot_id}-telemetry', username, password, ca_file)
         self.client.will_set(self.status_topic, 'offline', qos=1, retain=True)
         self.client.on_connect = self._on_connect
         self.client.on_disconnect = self._on_disconnect
@@ -196,95 +190,3 @@ class MqttSink:
             pass
         self.client.loop_stop()
         self.client.disconnect()
-
-
-
-# ------------------------------------------------------------------------ ThingSpeak
-THINGSPEAK_URL = 'https://api.thingspeak.com/update'
-THINGSPEAK_MIN_PERIOD_S = 15.0          # free accounts accept one update every 15 s
-MODE_CODES = {'cnn': 1, 'pid': 2}
-
-# ThingSpeak field number -> payload key (set the same names on the channel page)
-THINGSPEAK_FIELDS = {
-    1: 'linear_speed',
-    2: 'turn_rate',
-    3: 'cmd_linear',
-    4: 'cmd_angular',
-    5: 'line_lost',
-    6: 'lost_frames',
-    7: 'line_error',
-    8: 'mode',
-}
-
-
-def thingspeak_fields(payload):
-    """payload -> {'field1': ..., ...}; None values are left out (ThingSpeak keeps them empty)."""
-    fields = {}
-    for number, key in THINGSPEAK_FIELDS.items():
-        value = payload.get(key)
-        if key == 'mode':
-            value = MODE_CODES.get(str(value).lower(), 0)
-        if value is not None:
-            fields[f'field{number}'] = value
-    return fields
-
-
-class ThingSpeakSink:
-    """Posts at most one record every `min_period` s to ThingSpeak over HTTPS, from a background thread."""
-
-    def __init__(self, write_api_key, min_period=THINGSPEAK_MIN_PERIOD_S, url=THINGSPEAK_URL, timeout=10.0,
-                 opener=urllib.request.urlopen, clock=time.monotonic):
-        if not write_api_key:
-            raise ValueError('THINGSPEAK_WRITE_API_KEY is not set')
-        if not url.startswith('https://'):
-            raise ValueError('ThingSpeak must be reached over https://')
-        self.api_key = write_api_key
-        self.min_period = max(float(min_period), THINGSPEAK_MIN_PERIOD_S)
-        self.url = url
-        self.timeout = timeout
-        self._open = opener
-        self._clock = clock
-        self._last_sent = None
-        self._queue = queue.Queue(maxsize=1)
-        self.last_entry_id = None
-        self._thread = threading.Thread(target=self._run, name='thingspeak', daemon=True)
-        self._thread.start()
-
-    def send(self, payload):
-        """Queues the record if the rate limit allows it. Returns True if it was queued."""
-        now = self._clock()
-        if self._last_sent is not None and now - self._last_sent < self.min_period:
-            return False
-        self._last_sent = now
-        try:
-            self._queue.put_nowait(payload)
-        except queue.Full:
-            return False
-        return True
-
-    def post(self, payload):
-        """Sends one record now (blocking). Returns ThingSpeak's entry id, 0 if it refused it."""
-        body = urllib.parse.urlencode({'api_key': self.api_key, **thingspeak_fields(payload)}).encode()
-        request = urllib.request.Request(self.url, data=body, method='POST',
-                                         headers={'Content-Type': 'application/x-www-form-urlencoded'})
-        with self._open(request, timeout=self.timeout) as response:
-            return int(response.read().decode().strip() or 0)
-
-    def _run(self):
-        while True:
-            payload = self._queue.get()
-            if payload is None:
-                return
-            try:
-                entry = self.post(payload)
-                self.last_entry_id = entry
-                if entry == 0:
-                    log.warning('ThingSpeak refused the update (wrong write key or too frequent)')
-            except (urllib.error.URLError, OSError, ValueError) as exc:
-                log.warning('ThingSpeak update failed: %s', exc)
-
-    def close(self):
-        try:
-            self._queue.put_nowait(None)
-        except queue.Full:
-            pass
