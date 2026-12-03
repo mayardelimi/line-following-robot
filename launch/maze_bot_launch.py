@@ -4,7 +4,7 @@
     ros2 launch line_maze_solver maze_bot_launch.py                  # CNN controller (default)
     ros2 launch line_maze_solver maze_bot_launch.py controller:=pid  # PID controller
     ros2 launch line_maze_solver maze_bot_launch.py use_rviz:=false
-    ros2 launch line_maze_solver maze_bot_launch.py track:=hairpins
+    ros2 launch line_maze_solver maze_bot_launch.py track:=simple
 
 Telemetry goes to the Mosquitto broker set in the .env file (see readme.md).
 """

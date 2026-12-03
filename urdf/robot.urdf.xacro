@@ -7,179 +7,245 @@
     
 
 
+    <!-- ===== Car dimensions =====
+         The chassis frame sits 0.035 m above the ground. The drive (front) axle is at x = -0.055 and the
+         camera at x = 0.075, z = 0.06: the controllers and the CNN depend on that camera position, so
+         keep all body parts behind it. Body meshes come from tools/make_car_meshes.py. -->
+    <xacro:property name="wheel_radius" value="0.09"/>
+    <xacro:property name="wheel_width" value="0.07"/>
+    <xacro:property name="track_width" value="0.46"/>
+    <xacro:property name="axle_z" value="${wheel_radius - 0.035}"/>
+
+    <material name="car_red"><color rgba="0.80 0.04 0.05 1"/></material>
+    <material name="glass"><color rgba="0.05 0.09 0.14 1"/></material>
+    <material name="trim"><color rgba="0.03 0.03 0.03 1"/></material>
+    <material name="tyre"><color rgba="0.015 0.015 0.015 1"/></material>
+    <material name="rim"><color rgba="0.75 0.77 0.80 1"/></material>
+    <material name="headlight"><color rgba="1.0 0.95 0.70 1"/></material>
+    <material name="taillight"><color rgba="1.0 0.15 0.05 1"/></material>
+    <material name="black"><color rgba="0 0 0 1"/></material>
+
     <link name="chassis">
         <visual>
-            <origin xyz="0.0 0.0 0.0"/>
-            <material name="grey">
-                <color rgba="0.5 0.5 0.5 1"/>
-            </material>
-            <geometry>
-                <box size="0.15 0.15 0.05"/> 
-            </geometry>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry><mesh filename="file://$(find line_maze_solver)/urdf/meshes/car_body.stl"/></geometry>
+            <material name="car_red"/>
+        </visual>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry><mesh filename="file://$(find line_maze_solver)/urdf/meshes/car_cabin.stl"/></geometry>
+            <material name="glass"/>
+        </visual>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry><mesh filename="file://$(find line_maze_solver)/urdf/meshes/car_roof.stl"/></geometry>
+            <material name="car_red"/>
+        </visual>
+        <visual>
+            <origin xyz="-0.33 0 0.065" rpy="0 0 0"/>
+            <geometry><box size="0.60 0.34 0.10"/></geometry>
+            <material name="trim"/>
+        </visual>
+        <visual>
+            <origin xyz="-0.405 0.186 0.230" rpy="0 0 0"/>
+            <geometry><box size="0.022 0.006 0.115"/></geometry>
+            <material name="car_red"/>
+        </visual>
+        <visual>
+            <origin xyz="-0.175 0.242 0.190" rpy="0 0 0"/>
+            <geometry><box size="0.045 0.045 0.028"/></geometry>
+            <material name="car_red"/>
+        </visual>
+        <visual>
+            <origin xyz="-0.3275 0.213 0.020" rpy="0 0 0"/>
+            <geometry><box size="0.225 0.012 0.030"/></geometry>
+            <material name="trim"/>
+        </visual>
+        <visual>
+            <origin xyz="-0.405 -0.186 0.230" rpy="0 0 0"/>
+            <geometry><box size="0.022 0.006 0.115"/></geometry>
+            <material name="car_red"/>
+        </visual>
+        <visual>
+            <origin xyz="-0.175 -0.242 0.190" rpy="0 0 0"/>
+            <geometry><box size="0.045 0.045 0.028"/></geometry>
+            <material name="car_red"/>
+        </visual>
+        <visual>
+            <origin xyz="-0.3275 -0.213 0.020" rpy="0 0 0"/>
+            <geometry><box size="0.225 0.012 0.030"/></geometry>
+            <material name="trim"/>
+        </visual>
+        <visual>
+            <origin xyz="0.063 0.145 0.088" rpy="0 0 0"/>
+            <geometry><box size="0.014 0.075 0.028"/></geometry>
+            <material name="headlight"/>
+        </visual>
+        <visual>
+            <origin xyz="-0.749 0.145 0.120" rpy="0 0 0"/>
+            <geometry><box size="0.010 0.080 0.026"/></geometry>
+            <material name="taillight"/>
+        </visual>
+        <visual>
+            <origin xyz="-0.705 0.145 0.195" rpy="0 0 0"/>
+            <geometry><box size="0.030 0.018 0.045"/></geometry>
+            <material name="trim"/>
+        </visual>
+        <visual>
+            <origin xyz="0.063 -0.145 0.088" rpy="0 0 0"/>
+            <geometry><box size="0.014 0.075 0.028"/></geometry>
+            <material name="headlight"/>
+        </visual>
+        <visual>
+            <origin xyz="-0.749 -0.145 0.120" rpy="0 0 0"/>
+            <geometry><box size="0.010 0.080 0.026"/></geometry>
+            <material name="taillight"/>
+        </visual>
+        <visual>
+            <origin xyz="-0.705 -0.145 0.195" rpy="0 0 0"/>
+            <geometry><box size="0.030 0.018 0.045"/></geometry>
+            <material name="trim"/>
+        </visual>
+        <visual>
+            <origin xyz="-0.712 0 0.222" rpy="0 0 0"/>
+            <geometry><box size="0.075 0.42 0.012"/></geometry>
+            <material name="car_red"/>
+        </visual>
+        <visual>
+            <origin xyz="0.066 0 0.030" rpy="0 0 0"/>
+            <geometry><box size="0.010 0.17 0.030"/></geometry>
+            <material name="trim"/>
+        </visual>
+        <visual>
+            <origin xyz="-0.752 0 0.095" rpy="0 0 0"/>
+            <geometry><box size="0.006 0.11 0.032"/></geometry>
+            <material name="headlight"/>
         </visual>
         <inertial>
-            <mass value="3.0"/>
-            <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0" />
-            <inertia ixx="0.01" ixy="0.0" ixz="0.0" iyy="0.01" iyz="0.0" izz="0.01"/>
+            <mass value="4.0"/>
+            <origin xyz="-0.17 0 0.05" rpy="0 0 0"/>
+            <inertia ixx="0.07" ixy="0.0" ixz="0.0" iyy="0.22" iyz="0.0" izz="0.25"/>
         </inertial>
         <collision>
-            <origin xyz="0.0 0.0 0.0" rpy="0.0 0.0 0.0" />
-            <geometry>
-                <box size="0.15 0.15 0.05"/>
-            </geometry>
+            <origin xyz="-0.33 0 0.09" rpy="0 0 0"/>
+            <geometry><box size="0.60 0.34 0.15"/></geometry>
         </collision>
-        
     </link>
 
-
-    <link name="right_wheel">
+    <!-- front wheels: driven -->
+    <xacro:macro name="drive_wheel" params="side y">
+        <link name="${side}_wheel">
         <visual>
-            <geometry>
-                <cylinder radius="0.03" length="0.02"/>
-            </geometry>
-            <origin xyz="0 0 0" rpy="1.57 0.0 0.0" />
-            <material name="black">
-                <color rgba="0 0 0 1"/>
-            </material>
+            <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+            <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+            <material name="tyre"/>
+        </visual>
+        <visual>
+            <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+            <geometry><cylinder radius="0.052" length="${wheel_width + 0.004}"/></geometry>
+            <material name="rim"/>
+        </visual>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry><box size="0.096 ${wheel_width + 0.007} 0.014"/></geometry>
+            <material name="trim"/>
+        </visual>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 ${pi/3} 0"/>
+            <geometry><box size="0.096 ${wheel_width + 0.007} 0.014"/></geometry>
+            <material name="trim"/>
+        </visual>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 ${2*pi/3} 0"/>
+            <geometry><box size="0.096 ${wheel_width + 0.007} 0.014"/></geometry>
+            <material name="trim"/>
+        </visual>
+        <visual>
+            <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+            <geometry><cylinder radius="0.016" length="${wheel_width + 0.012}"/></geometry>
+            <material name="rim"/>
         </visual>
         <collision>
-            <geometry>
-                <cylinder radius="0.03" length="0.02"/>
-            </geometry>
-            <origin xyz="0 0 0" rpy="1.57 0.0 0.0" />
+            <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+            <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
         </collision>
         <inertial>
-            <mass value="1"/>
-            <origin xyz="0 0 0" rpy="0 0 0"/>
-            <inertia ixx="0.0001" ixy="0.0" ixz="0.0" iyy="0.0001" iyz="0.0" izz="0.0001"/>
+            <mass value="0.5"/>
+            <inertia ixx="0.0012" ixy="0.0" ixz="0.0" iyy="0.002" iyz="0.0" izz="0.0012"/>
         </inertial>
+        </link>
+        <joint name="${side}_wheel_joint" type="continuous">
+            <parent link="chassis"/>
+            <child link="${side}_wheel"/>
+            <origin xyz="-0.055 ${y} ${axle_z}"/>
+            <axis xyz="0 1 0"/>
+        </joint>
+        <gazebo reference="${side}_wheel"><mu1>1.0</mu1><mu2>1.0</mu2></gazebo>
+    </xacro:macro>
 
-    </link>
-
-
-    <link name="left_wheel">
+    <!-- rear wheels: not driven. A frictionless ball of the same radius lets them slide in turns,
+         like the castors of a differential-drive robot. -->
+    <xacro:macro name="rear_wheel" params="side y">
+        <link name="rear_${side}_wheel">
         <visual>
-            <origin xyz="0 0 0" rpy=" 1.57 0.0 0.0" />
-            <geometry>
-                <cylinder radius="0.03" length="0.02"/>
-            </geometry>
-                <material name="black">
-                    <color rgba="0 0 0 1"/>
-                    
-                </material>
+            <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+            <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+            <material name="tyre"/>
         </visual>
-               <collision>
-            <geometry>
-                <cylinder radius="0.03" length="0.02"/>
-            </geometry>
-            <origin xyz="0 0 0" rpy="1.57 0.0 0.0" />
-        </collision>
-        <inertial>
-            <mass value="1"/>
-            <origin xyz="0 0 0" rpy="0 0 0"/>
-            <inertia ixx="0.0001" ixy="0.0" ixz="0.0" iyy="0.0001" iyz="0.0" izz="0.0001"/>
-        </inertial>
-
-    </link>
-
-    <link name="castor_wheel">
         <visual>
-            <origin xyz="0 0 0" />
-                <geometry>
-                    <sphere radius="0.01"/>
-                </geometry>
-                <material name="red">
-                    <color rgba="1 0 0 1"/> 
-                </material>
+            <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+            <geometry><cylinder radius="0.052" length="${wheel_width + 0.004}"/></geometry>
+            <material name="rim"/>
         </visual>
-        <collision>
-            <geometry>
-                <sphere radius="0.01"/>
-            </geometry>
-        </collision>
-        <inertial>
-            <mass value="0.01"/>
-            <origin xyz="0 0 0" rpy="0 0 0"/>
-            <inertia ixx="0.00001" ixy="0.0" ixz="0.0" iyy="0.00001" iyz="0.0" izz="0.00001"/>
-        </inertial>
-
-        
-
-
-    </link>
-
-    <link name="castor_wheel_lateral">
         <visual>
-            <origin xyz="0 0 0" />
-                <geometry>
-                    <sphere radius="0.01"/>
-                </geometry>
-                <material name="red">
-                    <color rgba="1 0 0 1"/> 
-                </material>
+            <origin xyz="0 0 0" rpy="0 0 0"/>
+            <geometry><box size="0.096 ${wheel_width + 0.007} 0.014"/></geometry>
+            <material name="trim"/>
+        </visual>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 ${pi/3} 0"/>
+            <geometry><box size="0.096 ${wheel_width + 0.007} 0.014"/></geometry>
+            <material name="trim"/>
+        </visual>
+        <visual>
+            <origin xyz="0 0 0" rpy="0 ${2*pi/3} 0"/>
+            <geometry><box size="0.096 ${wheel_width + 0.007} 0.014"/></geometry>
+            <material name="trim"/>
+        </visual>
+        <visual>
+            <origin xyz="0 0 0" rpy="${pi/2} 0 0"/>
+            <geometry><cylinder radius="0.016" length="${wheel_width + 0.012}"/></geometry>
+            <material name="rim"/>
         </visual>
         <collision>
-            <geometry>
-                <sphere radius="0.01"/>
-            </geometry>
+            <geometry><sphere radius="${wheel_radius}"/></geometry>
         </collision>
         <inertial>
-            <mass value="0.01"/>
-            <origin xyz="0 0 0" rpy="0 0 0"/>
-            <inertia ixx="0.00001" ixy="0.0" ixz="0.0" iyy="0.00001" iyz="0.0" izz="0.00001"/>
+            <mass value="0.2"/>
+            <inertia ixx="0.0005" ixy="0.0" ixz="0.0" iyy="0.0008" iyz="0.0" izz="0.0005"/>
         </inertial>
+        </link>
+        <joint name="rear_${side}_wheel_joint" type="continuous">
+            <parent link="chassis"/>
+            <child link="rear_${side}_wheel"/>
+            <origin xyz="-0.600 ${y} ${axle_z}"/>
+            <axis xyz="0 1 0"/>
+        </joint>
+        <gazebo reference="rear_${side}_wheel"><mu1>0.0</mu1><mu2>0.0</mu2></gazebo>
+    </xacro:macro>
 
-        
-
-
-    </link>
-
-    <!-- joint ahead -->
-
-    <joint name="left_wheel_joint" type="continuous">
-        <parent link="chassis"/>
-        <child link="left_wheel"/>
-        <origin xyz="-0.055 0.085 -0.005" />
-        <axis xyz="0 1 0"/> 
-    </joint>
-
-     <joint name="right_wheel_joint" type="continuous">
-        <parent link="chassis"/>
-        <child link="right_wheel"/>
-        <origin xyz="-0.055 -0.085 -0.005" />
-        <axis xyz="0 1 0"/> 
-    </joint>
-
-    <joint name="castor_wheel_joint" type="continuous">
-        <parent link="chassis"/>
-        <child link="castor_wheel_lateral"/>
-        <origin xyz="0.050 0 -0.025" />
-        <axis xyz="0 1 0"/> 
-    </joint>
-    <joint name="castor_wheel_joint_lateral" type="continuous">
-        <parent link="chassis"/>
-        <child link="castor_wheel"/>
-        <origin xyz="0.050 0 -0.025" />
-        <axis xyz="1 0 0"/> 
-    </joint>
-
-
-
-
-    <!-- ===== Friction (converted to SDF surface friction by sdformat) ===== -->
-    <gazebo reference="right_wheel"><mu1>1.0</mu1><mu2>1.0</mu2></gazebo>
-    <gazebo reference="left_wheel"><mu1>1.0</mu1><mu2>1.0</mu2></gazebo>
-    <!-- castor balls should slide, not grip -->
-    <gazebo reference="castor_wheel"><mu1>0.0</mu1><mu2>0.0</mu2></gazebo>
-    <gazebo reference="castor_wheel_lateral"><mu1>0.0</mu1><mu2>0.0</mu2></gazebo>
+    <xacro:drive_wheel side="left" y="${track_width/2}"/>
+    <xacro:drive_wheel side="right" y="${-track_width/2}"/>
+    <xacro:rear_wheel side="left" y="${track_width/2}"/>
+    <xacro:rear_wheel side="right" y="${-track_width/2}"/>
 
     <!-- ===== gz sim systems (replace libgazebo_ros_diff_drive.so) ===== -->
     <gazebo>
         <plugin filename="gz-sim-diff-drive-system" name="gz::sim::systems::DiffDrive">
             <left_joint>left_wheel_joint</left_joint>
             <right_joint>right_wheel_joint</right_joint>
-            <wheel_separation>0.17</wheel_separation>
-            <wheel_radius>0.03</wheel_radius>
+            <wheel_separation>${track_width}</wheel_separation>
+            <wheel_radius>${wheel_radius}</wheel_radius>
             <topic>cmd_vel</topic>
             <odom_topic>odom</odom_topic>
             <tf_topic>/tf</tf_topic>

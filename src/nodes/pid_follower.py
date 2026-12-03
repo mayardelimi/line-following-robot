@@ -10,7 +10,7 @@ Pipeline per frame:
   4. angular.z = -PID(error);  linear.x shrinks when the error is large
   5. if the line disappears: keep the last command for `max_lost_frames`, then stop
 
-All values below are ROS parameters, e.g.:  ros2 param set /pid_follower kp 1.5
+All values below are ROS parameters, e.g.:  ros2 param set /pid_follower kp 2.5
 (use decimals for float parameters: 1.5, not 1)
 """
 import json
@@ -34,13 +34,13 @@ class PidFollower(Node):
     def __init__(self):
         super().__init__('pid_follower')
 
-        # Error is normalised to [-1, 1], so kp must be around 1-3 to give a real turn rate.
+        # Error is normalised to [-1, 1], so kp must be around 2-4 to give a real turn rate.
         for name, default in (
-            ('kp', 2.0),
+            ('kp', 3.2),
             ('ki', 0.0),
-            ('kd', 0.3),
-            ('max_linear', 0.5),        # m/s on a straight line
-            ('max_angular', 1.0),       # rad/s
+            ('kd', 0.5),
+            ('max_linear', 0.8),        # m/s on a straight line
+            ('max_angular', 1.6),       # rad/s
             ('white_threshold', 180),   # line renders ~250, floor ~0
             ('crop_height', 100),       # rows of the 320-wide image used for detection
             ('min_area', 100),          # smallest blob (px^2) accepted as the line

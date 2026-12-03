@@ -37,12 +37,12 @@ class CnnFollower(Node):
 
         for name, default in (
             ('model_path', ''),             # empty = model/ inside the package
-            ('v_scale', 0.05),              # v_cmd = v_scale * v_model (model gives about 4 to 8)
-            ('max_linear', 0.5),            # m/s, upper limit on the forward speed
+            ('v_scale', 0.08),              # v_cmd = v_scale * v_model (model gives about 4 to 8)
+            ('max_linear', 0.8),            # m/s, upper limit on the forward speed
             ('w_scale', 1.0),               # w_cmd = (w_scale * w_model + w_bias) * v_cmd / w_ref_speed
             ('w_bias', 0.0),
             ('w_ref_speed', 0.6),           # m/s at which w_scale applies unchanged
-            ('max_angular', 1.0),           # rad/s
+            ('max_angular', 1.6),           # rad/s
             ('stop_when_line_lost', True),  # OpenCV safety stop (see module docstring)
             ('white_threshold', 180),
             ('min_white_pixels', 100),      # in the 320-wide strip; below this = no line
