@@ -68,7 +68,13 @@ def _wait_for(condition, what, timeout=5.0):
 def _floor_sdf(texture):
     with open(os.path.join(MODEL_DIR, 'model.sdf')) as source:
         sdf = re.sub(r'<!--.*?-->', '', source.read(), flags=re.S)
-    return sdf.replace('track_long.png', texture)
+    sdf = sdf.replace('track_long.png', texture)
+    # buildings and trees that belong to this track (visuals only), from tools/make_city_tracks.py
+    scenery = os.path.join(MODEL_DIR, 'scenery', texture.replace('.png', '.sdf'))
+    if os.path.isfile(scenery):
+        with open(scenery) as source:
+            sdf = sdf.replace('</link>', source.read() + '</link>', 1)
+    return sdf
 
 
 def switch_track(name):

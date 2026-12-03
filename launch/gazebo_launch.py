@@ -19,6 +19,10 @@ def build_world(pkg_path, texture):
 
     model = read('ground_plane', 'model.sdf')
     model = re.search(r'<model .*</model>', model, re.S).group(0).replace('track_long.png', texture)
+    # buildings and trees that belong to this track (visuals only), from tools/make_city_tracks.py
+    scenery = os.path.join(pkg_path, 'ground_plane', 'scenery', texture.replace('.png', '.sdf'))
+    if os.path.isfile(scenery):
+        model = model.replace('</link>', read(scenery) + '</link>', 1)
     world, found = re.subn(r'<include>\s*<uri>model://ground_plane</uri>\s*</include>',
                            lambda _: model, read('worlds', 'line_follower.world'))
     if found != 1:

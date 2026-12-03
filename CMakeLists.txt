@@ -3,7 +3,7 @@ project(line_maze_solver)
 
 find_package(ament_cmake REQUIRED)
 
-install(DIRECTORY config ground_plane launch model urdf worlds
+install(DIRECTORY city_scenery config ground_plane launch model urdf worlds
   DESTINATION share/${PROJECT_NAME})
 
 install(PROGRAMS

@@ -34,7 +34,7 @@
           <pbr>
             <metal>
               <albedo_map>model://ground_plane/materials/textures/track_long.png</albedo_map>
-              <emissive_map>model://ground_plane/materials/textures/track_long.png</emissive_map>
+              <emissive_map>model://ground_plane/materials/textures/line_track_long.png</emissive_map>
               <roughness>1.0</roughness>
               <metalness>0.0</metalness>
             </metal>
