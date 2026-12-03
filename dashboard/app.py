@@ -14,6 +14,7 @@ import pandas as pd
 import streamlit as st
 
 import auth
+import theme
 from cloud_source import CloudSource, fetch_thingspeak, thingspeak_settings
 from robot_state import COLUMNS, HISTORY_SECONDS, image_to_rgb
 from telemetry_core import load_env_file, setting
@@ -28,15 +29,13 @@ except ImportError as exc:
 load_env_file()
 SOURCES = ['Edge (ROS 2)', 'Cloud (MQTT/TLS)', 'Cloud (ThingSpeak)']
 
-# categorical slots 1 and 2, stepped per theme (checked for colour-blind separation)
-PALETTE = {
-    'light': {'measured': '#257de0', 'commanded': '#f47230'},
-    'dark': {'measured': '#338ced', 'commanded': '#e76624'},
-}
+# chart colours from the presentation palette (measured = ink, commanded = olive, dashed)
+PALETTE = {'light': theme.CHART, 'dark': theme.CHART}
 WINDOWS = {'30s': 30, '1m': 60, '5m': 300, '10m': HISTORY_SECONDS}
 CONTROLLERS = {'cnn_follower': 'CNN', 'pid_follower': 'PID'}
 
 st.set_page_config(page_title='Line robot dashboard', page_icon=':material/monitoring:', layout='wide')
+theme.apply()
 
 
 @st.cache_resource(show_spinner='Connecting to ROS 2...')
@@ -79,11 +78,13 @@ def time_chart(frame, series, y_title, window_s):
     color = alt.Color('series:N', title=None,
                       scale=alt.Scale(domain=labels, range=[palette[key] for _, _, key in series]),
                       legend=alt.Legend(orient='top') if len(series) > 1 else None)
-    lines = alt.Chart(long).mark_line(strokeWidth=2, clip=True).encode(
-        x=x, y=alt.Y('value:Q', title=y_title), color=color)
+    dash = alt.StrokeDash('series:N', legend=None, scale=alt.Scale(
+        domain=labels, range=[[6, 4] if key == 'commanded' else [1, 0] for _, _, key in series]))
+    lines = alt.Chart(long).mark_line(strokeWidth=2.5, clip=True).encode(
+        x=x, y=alt.Y('value:Q', title=y_title), color=color, strokeDash=dash)
 
     nearest = alt.selection_point(fields=['t'], nearest=True, on='pointerover', empty=False, clear='pointerout')
-    crosshair = alt.Chart(wide).mark_rule(color='#888888', strokeWidth=1).encode(
+    crosshair = alt.Chart(wide).mark_rule(color=theme.MUTE, strokeWidth=1).encode(
         x=x,
         opacity=alt.condition(nearest, alt.value(1), alt.value(0)),
         tooltip=[alt.Tooltip('t:Q', title='seconds ago', format='.1f')]
@@ -168,8 +169,8 @@ def tiles(sources):
         ('Line', line, line_note),
         ('Controller', mode, controller_note),
     )
-    for column, (label, value, note) in zip(st.columns(len(values)), values):
-        with column.container(border=True, height=150):
+    for i, (column, (label, value, note)) in enumerate(zip(st.columns(len(values)), values)):
+        with column.container(border=True, height=150, key=f'tile-{i}'):
             st.metric(label, value)
             if note:
                 st.caption(note)
@@ -306,8 +307,8 @@ def cloud_tiles(last, arrived, robots):
         ('Robot → cloud → here', f'{latency * 1000:.0f} ms',
          f'robot {"online" if online else "offline"} · {time.time() - arrived:.0f} s since last record'),
     )
-    for column, (label, value, note) in zip(st.columns(len(values)), values):
-        with column.container(border=True, height=150):
+    for i, (column, (label, value, note)) in enumerate(zip(st.columns(len(values)), values)):
+        with column.container(border=True, height=150, key=f'tile-{i}'):
             st.metric(label, value)
             if note:
                 st.caption(note)
@@ -383,8 +384,8 @@ def render_thingspeak():
     values = (('Speed (m/s)', fmt(last['linear_speed'])), ('Turn rate (rad/s)', fmt(last['turn_rate'])),
               ('Line', 'Lost' if last['line_lost'] else 'Tracking'), ('Controller', str(last['mode']).upper()),
               ('Last upload', str(last['created_at']).replace('T', ' ').replace('Z', ' UTC')))
-    for column, (label, value) in zip(st.columns(len(values)), values):
-        with column.container(border=True):
+    for i, (column, (label, value)) in enumerate(zip(st.columns(len(values)), values)):
+        with column.container(border=True, key=f'tile-{i}'):
             st.metric(label, value)
     palette = colors()
     for title, series, unit in (('Speed', [('linear_speed', 'measured', 'measured'),
@@ -413,21 +414,23 @@ def login_gate():
     stored, plain = setting('DASHBOARD_PASSWORD_HASH'), setting('DASHBOARD_PASSWORD')
     if not (stored or plain) or st.session_state.get('logged_in'):
         return
-    st.title('Line robot dashboard')
-    with st.form('login'):
+    form_column = theme.login_layout()
+    with form_column, st.form('login'):
         password = st.text_input('Password', type='password')
-        if st.form_submit_button('Sign in', type='primary'):
+        if st.form_submit_button('Sign in', type='primary', width='stretch'):
             if auth.check(password, stored, plain):
                 st.session_state.logged_in = True
                 st.rerun()
             time.sleep(1.0)                 # slows down password guessing
             st.error('Wrong password', icon=':material/lock:')
+    with form_column:
+        theme.login_note()
     st.stop()
 
 
 # ------------------------------------------------------------------------- page
 login_gate()
-st.title('Line robot dashboard')
+theme.header('Line robot dashboard', 'AIoT', 'Live telemetry')
 
 with st.sidebar:
     available = SOURCES if RosSource else SOURCES[1:]
