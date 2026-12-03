@@ -28,7 +28,7 @@ If you built an older layout of this package before, delete `build/line_maze_sol
 ## Run
 
 ```bash
-ros2 launch line_maze_solver maze_bot_launch.py                    # CNN controller, "corners" track
+ros2 launch line_maze_solver maze_bot_launch.py                    # CNN controller, "default" track
 ros2 launch line_maze_solver maze_bot_launch.py controller:=pid    # PID controller
 ros2 launch line_maze_solver maze_bot_launch.py track:=curves
 ros2 launch line_maze_solver maze_bot_launch.py use_rviz:=false telemetry:=false
@@ -37,7 +37,7 @@ ros2 launch line_maze_solver maze_bot_launch.py use_rviz:=false telemetry:=false
 | Launch argument | Values | Default |
 |---|---|---|
 | `controller` | `cnn`, `pid` | `cnn` |
-| `track` | see [Tracks](#tracks) | `corners` |
+| `track` | see [Tracks](#tracks) | `default` |
 | `use_rviz` | `true`, `false` | `true` |
 | `telemetry` | `true`, `false` | `true` |
 

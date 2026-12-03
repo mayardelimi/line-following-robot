@@ -88,7 +88,7 @@ def start_world(context):
 def generate_launch_description():
     pkg_path = get_package_share_directory('line_maze_solver')
     return LaunchDescription([
-        DeclareLaunchArgument('track', default_value='corners',
+        DeclareLaunchArgument('track', default_value='default',
                               description='default | sharp | curves | hairpins | corners'),
         AppendEnvironmentVariable('GZ_SIM_RESOURCE_PATH', pkg_path),
         OpaqueFunction(function=start_world),
